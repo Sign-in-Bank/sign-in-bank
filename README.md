@@ -86,11 +86,11 @@
 
 | 종류 | 용도 | 브랜치 예시 | 커밋 앞머리 |
 |---|---|---|---|
-| `feature/` | 새 기능 | `feature/hand-landmark` | `feat:` |
-| `fix/` | 버그 수정 | `fix/webcam-fps` | `fix:` |
-| `docs/` | 문서 | `docs/experiment-1` | `docs:` |
-| `exp/` | 실험 | `exp/gru-vs-transformer` | `exp:` |
-| - | 설정 파일 등 기타 | - | `chore:` |
+| `feature/` | 새 기능 | `feature/hand-landmark` | `[feat]` |
+| `fix/` | 버그 수정 | `fix/webcam-fps` | `[fix]` |
+| `docs/` | 문서 | `docs/experiment-1` | `[docs]` |
+| `exp/` | 실험 | `exp/gru-vs-transformer` | `[exp]` |
+| - | 설정 파일 등 기타 | - | `[chore]` |
 
 새 작업은 이렇게 시작한다.
 
@@ -110,10 +110,10 @@ git push origin --delete 잘못된-이름          # 원격에 남은 옛 브랜
 
 ### 커밋 메시지
 
-브랜치 종류에 맞는 앞머리를 붙이고, 회의 이슈의 할 일과 관련된 커밋이면 끝에 이슈 번호를 단다.
+메시지 맨 앞에 브랜치 종류에 맞는 머리말을 대괄호로 붙이고, 회의 이슈의 할 일과 관련된 커밋이면 끝에 이슈 번호를 단다.
 
 ```
-feat: 손 랜드마크 추출 추가 #12
+[feat] 손 랜드마크 추출 추가 #12
 ```
 
 ### PR
