@@ -1,0 +1,44 @@
+# 데이터: 각자 AI Hub에서 받는다. 받는 방법을 적은 data/README.md만 올린다
+data/*
+!data/README.md
+
+# 웹캠 영상: 얼굴이 나오는 개인정보라 어느 폴더에 있든 올리지 않는다
+*.mp4
+*.avi
+*.mov
+*.mkv
+*.webm
+
+# 학습 중간 저장본과 실험 도구 로그
+# (최종 모델은 models/, 실험 결과는 results/에 두고 올린다)
+checkpoints/
+wandb/
+mlruns/
+runs/
+lightning_logs/
+
+# 비밀값
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.ipynb_checkpoints/
+*.egg-info/
+
+# 웹 화면
+node_modules/
+dist/
+build/
+
+# OS, 에디터
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+.claude/settings.local.json
