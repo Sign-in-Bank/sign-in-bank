@@ -2,4 +2,7 @@ numpy==2.4.6
 PyYAML==6.0.4
 mediapipe==1.2.3
 opencv-contrib-python==5.1.0.95
+pillow==13.0.0
+matplotlib==3.11.2
+kiwipiepy==0.25.1
 pytest==9.2.0
