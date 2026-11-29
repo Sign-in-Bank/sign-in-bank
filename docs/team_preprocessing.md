@@ -64,7 +64,7 @@ Colab에서 받을 때는 본인만 보는 저장 공간을 쓰고, 클라우드
 
 ## 3. 설치 (Windows PowerShell)
 
-전처리 코드는 `develop`에 있다(말뭉치, AI Hub 읽기 코드는 아직 없음). 비공개 레포라 접근 권한이 필요하다. 한 줄씩 실행한다.
+전처리 코드는 `develop`에 있다(AI Hub 키포인트 읽기 코드는 아직 없음). 비공개 레포라 접근 권한이 필요하다. 한 줄씩 실행한다.
 
 ```powershell
 git clone https://github.com/Sign-in-Bank/sign-in-bank.git
@@ -112,6 +112,9 @@ Get-FileHash data/mediapipe/holistic_landmarker.task
 
 ### 단어 파일
 
+- **2026-11-29:** 말뭉치는 새 기획을 반영한 작업 목록 `words_plan.csv`(81개, 기획 확정 전)를 썼다. GitHub에 없으므로 B에게 받는다.
+  `word`는 이 목록의 이름을 따른다: 멈추다 -> 정지, 돌려받다 -> 반환, 필요하다 -> 필요, 새로 -> 새롭다.
+  새 단어: 막히다, 한도, 아니다, 신용카드, 보증금, 신청, 출금, 가다, 부탁, 가능.
 - `assets/words_candidates.csv`: 기획 페이지의 "인식 후보표" 71개(2026-11-25에 읽음). **확정 목록이 아니며**, 데이터가 있는지는 아직 확인하지 않았다.
   `plan_label`은 기획표에 적힌 이름이다. `숫자`는 금액을 받지 않는 설계라 `확인필요`로 표시했다.
 - `assets/gloss_map.csv` (열: gloss, word): 원본의 수어 이름 -> 우리 단어. 처음에는 비어 있다.
@@ -121,7 +124,9 @@ Get-FileHash data/mediapipe/holistic_landmarker.task
 
 ## 6. 담당별 할 일
 
-### B: 말뭉치 읽기 코드 (`src/extract/read_corpus.py`, 아직 없음)
+### B: 말뭉치 읽기 코드 (`src/extract/read_corpus.py`)
+
+실행 방법은 `read_corpus.py`, `extract_corpus.py`, `check_segments.py` 맨 위 설명을 본다. A는 `docs/corpus_guide.md`를 따른다.
 
 1. zip을 풀지 않고 JSON만 읽어 폴더 구조와 3방향 영상 파일 이름 규칙을 확인한다.
 2. 전체 글로스 표 `data/corpus/glosses.csv` -> 후보 글로스를 `gloss_map.csv`에 정리 -> 구간표 `data/corpus/segments.csv` (열은 가이드라인 4-4).
@@ -138,8 +143,9 @@ Get-FileHash data/mediapipe/holistic_landmarker.task
 2. `39600`의 구조를 확인한다: 파일 이름 규칙, 사람 번호, 촬영 각도, JSON 키, `people` 모양, 좌표 범위.
 3. `src/extract/to_common.py`의 `aihub_to_common(frames)`로 48관절을 만든다. **실제 파일로 시험하지 않은 함수라** 구조가 다르면 고친다.
 4. 라벨의 시간 구간과 프레임 번호가 맞는지 확인한다 (안내 페이지에는 30fps로 나눈 이미지라고 적혀 있음).
-5. 사전학습용(모든 단어)과 우리 단어를 구분해 저장하는 방법을 모델 담당과 정한다.
-   모든 단어를 같은 index.csv에 넣으면 검사 코드가 후보 목록에 없는 단어로 보고한다.
+   구간을 자를 때는 말뭉치처럼 **앞뒤에 `margin_sec`(0.2초)를 둔다.** 영상 시작과 끝을 넘으면 거기까지만 자른다.
+5. **D는 우리 단어의 전처리까지만 한다.** 사전학습에 모든 단어를 쓸지는 모델 담당(B)이 나중에 정한다.
+   원본 zip을 지우기 전에는 B에게 먼저 알린다.
 6. 손 21점 순서가 MediaPipe와 같은지 관절 그림으로 확인한다 (**미확인**).
 
 안내 페이지에서 확인한 것: 라벨에 `start`, `end`(예시는 문자열), `attributes[].name`이 있고,
@@ -192,5 +198,5 @@ python -m src.extract.coverage_report --out results/coverage_A_FI_IN.csv
 
 ## 9. 아직 없는 것
 
-- 말뭉치 읽기(B), AI Hub 읽기(D), AI Hub 영상 재추출
+- AI Hub 키포인트 읽기(D), AI Hub 영상 재추출
 - 여러 사람의 좌표 목록을 합치는 코드 (모델 담당, 전달이 허용되면 작성)
