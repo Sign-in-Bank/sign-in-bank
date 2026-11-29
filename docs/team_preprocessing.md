@@ -140,6 +140,10 @@ Get-FileHash data/mediapipe/holistic_landmarker.task
 ### D: AI Hub 읽기 코드 (`src/extract/read_aihub.py`, 아직 없음)
 
 1. 라벨 zip에서 전체 단어 이름과 단어별 사람 수를 뽑아 **먼저 팀에 알린다** (기획팀이 단어를 고르는 근거).
+   - 학습(39601)과 검증(39478) 라벨은 원래 파일 이름이 같다. #5의 `aihub_labels.py`는 `data/raw/aihub/`의
+     `*word_morpheme*.zip` 중 이름에 **`validation`(대소문자 무관)이 있으면 검증, 없으면 학습**으로 본다.
+     검증 파일은 `validation_01_real_word_morpheme.zip`처럼 저장한다. 이 말이 없으면 **오류 없이 학습으로 분류**한다.
+   - 실행 뒤 `data/aihub/word_list.csv`의 `n_val_people`이 검증 데이터가 있는 단어에서 0이 아닌지 확인한다.
 2. `39600`의 구조를 확인한다: 파일 이름 규칙, 사람 번호, 촬영 각도, JSON 키, `people` 모양, 좌표 범위.
 3. `src/extract/to_common.py`의 `aihub_to_common(frames)`로 48관절을 만든다. **실제 파일로 시험하지 않은 함수라** 구조가 다르면 고친다.
 4. 라벨의 시간 구간과 프레임 번호가 맞는지 확인한다 (안내 페이지에는 30fps로 나눈 이미지라고 적혀 있음).

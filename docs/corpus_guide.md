@@ -235,6 +235,34 @@ python -m src.extract.check_segments --zip $zip --per-file 10
 B가 100구간을 비교했을 때 차이의 중앙값은 어깨너비 대비 손 0.003, 팔 0.018이었고 검출률은 비슷했다.
 일부 프레임은 차이가 컸으며, 어느 쪽이 정확한지와 학습 성능은 비교하지 않았다.
 
+## 참고: BP, MB의 파일 구조
+
+B가 2026-11-29에 zip을 다시 확인한 것이다. `FI_IN`이 같은지는 확인하지 않았다. 다르면 B에게 알린다.
+
+- zip 안 경로: `최상위 폴더/하위 폴더/문장ID.*`. 최상위 폴더 이름은 파일 코드(`FI_BP`, `FI_MB`)로 끝난다.
+- 문장마다 라벨 `문장ID.json` 1개와 영상 3개: `문장ID.mp4`, `문장IDL.mp4`, `문장IDR.mp4`.
+  모든 JSON에서 파일 이름이 JSON의 `id`와 같았고 영상 3개가 있었다. 접미사 없는 영상을 가운데로 보고 썼다.
+
+| zip | json | mp4 | txt | pdf |
+|---|---|---|---|---|
+| FI_BP | 5727 | 17181 | 6 | 2 |
+| FI_MB | 2836 | 8508 | 6 | 2 |
+
+JSON 키 (BP, MB가 같았다):
+
+| 위치 | 키 |
+|---|---|
+| 맨 위 | `id`, `krlgg_sntenc`, `license`, `nms_script`, `opertor`, `potogrf`, `sign_script`, `vido_file_nm` |
+| `krlgg_sntenc` | `category`, `detailThema`, `koreanText`, `realm`, `thema` |
+| `sign_script` | `sentence_loc`, `sign_gestures_strong`, `sign_gestures_weak` |
+| 글로스 항목 (`sign_gestures_strong`, `sign_gestures_weak` 안) | `gloss_id`, `start`, `end`, `express`, `direction`, `sentence_loc` |
+| `nms_script` | `Ci`, `EBf`, `Ebu`, `Hno`, `Hs`, `Mctr`, `Mmo`, `Mo1` |
+| `potogrf` 중 참고한 것 | `sl_speaker_id`, `sl_speaker_hand`, `fps`, `width`, `height` |
+
+- 코드가 읽는 것: `id`, `krlgg_sntenc`의 `koreanText`·`realm`, `potogrf.sl_speaker_id`,
+  `sign_script`의 strong·weak 항목(`gloss_id`, `start`, `end`), `nms_script`의 `Hs`·`Ebu`.
+- 라벨의 fps는 30이었지만 실제 영상에는 29.97, 30, 50, 59.94fps가 있었다.
+
 ## A가 지금 하지 않는 것
 
 - `read_corpus pairs` (단어-번역 짝): 처리할 zip 전부를 **한 번에** 넣어야 겹치는 문장을 같은 쪽(예시용, 평가용)으로 묶는다.
