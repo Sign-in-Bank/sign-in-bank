@@ -4,6 +4,7 @@
 오류가 있으면 종료 코드 1. 경고는 사람이 확인할 항목이다.
 """
 import argparse
+import re
 import sys
 from collections import Counter, defaultdict
 from pathlib import Path
@@ -16,6 +17,8 @@ from src.utils import CONFIG_PATH, load_config, read_csv
 
 INDEX_COLUMNS = ["sample_id", "source", "person_id", "word", "view", "n_frames", "path"]
 SOURCES = {"corpus", "aihub", "team"}
+# 우리 단어로 확인하지 않은 AI Hub 단어의 이름 (사전학습용). 단어 목록에 없어도 된다.
+AIHUB_OTHER_WORD = re.compile(r"aihub_WORD\d{4}")
 
 
 def check_sample(row, root, config):
@@ -100,7 +103,8 @@ def check_outputs(index_path, root=".", words_path=None, split_path=None, config
             errors.append(f"{row['sample_id']}: source 값이 올바르지 않음 ({row['source']})")
         elif not row["person_id"].startswith(row["source"] + "_"):
             errors.append(f"{row['sample_id']}: person_id에 출처 접두어가 없음 ({row['person_id']})")
-        if words is not None and row["word"] not in words:
+        other = row["source"] == "aihub" and AIHUB_OTHER_WORD.fullmatch(row["word"])
+        if words is not None and not other and row["word"] not in words:
             unknown[row["word"]] += 1
         sample_errors, sample_warnings = check_sample(row, root, config)
         errors += sample_errors

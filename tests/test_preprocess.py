@@ -162,3 +162,15 @@ def test_check_finds_problems(tmp_path):
     text = "\n".join(errors)
     for expected in ("픽셀 변환", "없는단어", "중복", "파일이 없음", "여러 번"):
         assert expected in text
+
+
+def test_check_allows_unmatched_aihub_words_only(tmp_path):
+    rows = fake_rows(3)
+    rows[0]["word"] = "aihub_WORD0001"  # AI Hub의 대조하지 않은 단어는 통과
+    rows[1]["word"] = "aihub_WORD12"  # 번호 형식이 다르면 오류
+    rows[2].update(source="corpus", person_id="corpus_01", word="aihub_WORD0002")  # 다른 출처는 오류
+    build_outputs(tmp_path, rows)
+    errors, _ = check_outputs(tmp_path / "index.csv", tmp_path, tmp_path / "words.csv")
+    text = "\n".join(errors)
+    assert "aihub_WORD0001" not in text
+    assert "aihub_WORD12" in text and "aihub_WORD0002" in text
