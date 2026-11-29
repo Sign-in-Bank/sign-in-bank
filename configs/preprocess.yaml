@@ -1,6 +1,6 @@
 # 전처리 설정. 값은 모두 처음 써 보는 제안값이며 실험으로 바꿀 수 있다.
 seq_len: 32            # 한 동작을 맞출 프레임 수
-margin_sec: 0.2        # 말뭉치 단어 구간 앞뒤 여유(초). 읽기 코드에서 사용
+margin_sec: 0.2        # 말뭉치, AI Hub 단어 구간 앞뒤 여유(초). 읽기 코드에서 사용
 
 normalize:
   shoulder_ref: sequence   # sequence: 동작 전체의 어깨 대표값(중앙값), frame: 프레임마다
