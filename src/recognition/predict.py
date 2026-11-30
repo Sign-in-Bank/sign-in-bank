@@ -16,7 +16,8 @@ def decide(top5, previous, calibration, bigram=None, cooc=None):
     lam = calibration.get("lambda") or 0
     used = bool(lam and previous and (bigram or cooc))
     candidates = rerank(top5, previous, lam if used else 0, bigram, cooc,
-                        calibration.get("mix") or 0)
+                        calibration.get("mix") or 0,
+                        keep_top1=bool(calibration.get("keep_top1")))
     best = top5[0]
     threshold = calibration.get("threshold")
     reject = calibration.get("reject_threshold")

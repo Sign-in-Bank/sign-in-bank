@@ -74,7 +74,7 @@ def main(argv=None):
     write_csv(f"results/threshold_{folder.name}.csv", list(rows[0]), rows)
     (folder / "calibration.json").write_text(json.dumps(
         {"temperature": round(T, 3), "threshold": threshold, "reject_threshold": None,
-         "lambda": None, "mix": None}, indent=1), encoding="utf-8")
+         "lambda": None, "mix": None, "keep_top1": False}, indent=1), encoding="utf-8")
     print(f"T {T:.3f}  NLL {nll(before, y):.3f} -> {nll(after, y):.3f}  "
           f"ECE {ece(before, y):.3f} -> {ece(after, y):.3f}  threshold {threshold}")
 

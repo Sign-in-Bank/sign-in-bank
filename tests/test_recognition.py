@@ -1,12 +1,17 @@
 """가짜 데이터만 쓰는 시험. 모델 성능이 아니라 코드가 약속대로 동작하는지 본다."""
 import inspect
 
+import json
+
+import joblib
 import numpy as np
 import pytest
 import torch
 
-from src.recognition import calibrate, prepare, train
+from src.recognition import (baseline, calibrate, context_eval, evaluate as final_eval,
+                             prepare, reject_eval, report, train)
 from src.recognition.augment import augment
+from src.recognition.features import feature_matrix, make_features
 from src.recognition.calibrate import (choose_threshold, fit_temperature, nll, softmax,
                                        threshold_table)
 from src.recognition.context import rerank
@@ -264,3 +269,187 @@ def test_pretrain_finetune_calibrate_predict(tmp_path, monkeypatch):
     assert sum(t["prob"] for t in result["top5"]) <= 1 + 1e-6
     with pytest.raises(FileNotFoundError):
         predict(kp, model_dir=tmp_path / "없는폴더")
+
+
+def test_features_match_hand_calculation():
+    kp = np.zeros((5, 48, 2))
+    kp[:, 4, 0] = np.arange(5)  # 왼 손목이 프레임마다 x로 1씩
+    kp[:, 6 + 4] = (3, 4)  # 왼손 엄지 끝이 손 손목(6번)에서 거리 5
+    f = make_features(kp)
+    assert len(f) == 40
+    assert f["left_path"] == 4 and f["left_speed_max"] == 1 and f["left_speed_std"] == 0
+    assert f["left_x_range"] == 4 and f["left_x_move"] == 4 and f["left_y_range"] == 0
+    assert f["left_tip4_mean"] == 5 and f["left_tip4_std"] == 0
+    assert f["right_path"] == 0 and f["wrist_gap_mean"] == 2  # 0, 1, 2, 3, 4의 평균
+
+
+def test_feature_matrix_keeps_names_and_is_finite():
+    F, names = feature_matrix(np.random.default_rng(0).normal(size=(3, 32, 96)))
+    assert F.shape == (3, len(names)) == (3, 40) and np.isfinite(F).all()
+    assert len(set(names)) == len(names)
+
+
+def make_motion_data(folder, people, words, per_word):
+    """단어마다 왼 손목이 움직이는 거리가 다른 가짜 좌표."""
+    rows = []
+    rng = np.random.default_rng(3)
+    for person in people:
+        for number, word in enumerate(words):
+            for n in range(per_word):
+                kp = rng.normal(500, 2, (20, 48, 2)).astype(np.float32)
+                kp[:, 0], kp[:, 1] = (700, 400), (500, 400)  # 어깨 너비 200
+                kp[:, 4, 0] += np.linspace(0, 150 * number, 20)
+                sample_id = f"{person}_{word}_{n}"
+                path = folder / f"{sample_id}.npz"
+                np.savez(path, kp=kp, fps=30)
+                rows.append(dict(zip(INDEX, [sample_id, "fake", person, word, "", 20,
+                                             str(path)])))
+    index = folder / "index.csv"
+    write_csv(index, INDEX, rows)
+    return index
+
+
+@pytest.mark.parametrize("kind", ["rf", "xgb"])
+def test_baseline_trains_saves_and_reloads(tmp_path, monkeypatch, kind):
+    words = ["a", "b", "c"]
+    index = make_motion_data(tmp_path, ["p1", "p2"], words, 12)
+    split = write_split(tmp_path, {("fake", "p1"): "train", ("fake", "p2"): "val"})
+    words_file = tmp_path / "words.txt"
+    words_file.write_text("\n".join(words), encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+
+    baseline.main(["--model", kind, "--words", str(words_file), "--index", str(index),
+                   "--split-file", str(split)])
+
+    [folder] = (tmp_path / "models").iterdir()
+    config = json.loads((folder / "config.json").read_text(encoding="utf-8"))
+    assert config["preprocess"]["seq_len"] == 32 and len(config["features"]) == 40
+    scores = {r["metric"]: float(r["value"]) for r in read_csv("results/exp1_baseline.csv")[1]}
+    assert scores["top1_acc"] > 0.9
+    importance = read_csv(f"results/feature_importance_{folder.name}.csv")[1]
+    assert len(importance) == 40 and importance[0]["feature"].startswith("left_")
+    X, y = load_dataset("val", words, index, split)
+    model = joblib.load(folder / "model.joblib")
+    probs = baseline.full_probs(model, feature_matrix(X)[0], len(words))
+    with np.load(folder / "val_outputs.npz") as saved:
+        assert np.array_equal(saved["y"], y)
+        assert np.allclose(calibrate.softmax(saved["logits"]), probs, atol=1e-5)
+
+
+def test_baseline_stops_when_a_word_has_no_training_sample(tmp_path):
+    index = make_motion_data(tmp_path, ["p1", "p2"], ["a", "b"], 3)
+    split = write_split(tmp_path, {("fake", "p1"): "train", ("fake", "p2"): "val"})
+    words_file = tmp_path / "words.txt"
+    words_file.write_text("a\nb\n학습에없음", encoding="utf-8")
+    with pytest.raises(SystemExit, match="학습에없음"):
+        baseline.main(["--words", str(words_file), "--index", str(index),
+                       "--split-file", str(split)])
+
+
+def test_probs_of_untrained_classes_are_zero():
+    class OnlyTwo:
+        classes_ = np.array([0, 2])
+
+        def predict_proba(self, F):
+            return np.tile([0.25, 0.75], (len(F), 1))
+
+    probs = baseline.full_probs(OnlyTwo(), np.zeros((2, 1)), 4)
+    assert probs.tolist() == [[0.25, 0, 0.75, 0]] * 2
+
+
+def test_keep_top1_puts_model_best_back_in_last_place():
+    top5 = [{"word": w, "prob": p} for w, p in zip("abcde", [.4, .2, .15, .15, .1])]
+    bigram = {"prob": {"z": {"a": .001, "b": .4, "c": .3, "d": .298, "e": .001}}}
+    assert [c["word"] for c in rerank(top5, "z", 2.0, bigram)] == ["b", "c", "d"]
+    kept = rerank(top5, "z", 2.0, bigram, keep_top1=True)
+    assert [c["word"] for c in kept] == ["b", "c", "a"]
+    calibration = {"threshold": None, "lambda": 2.0, "mix": 0, "keep_top1": True}
+    assert decide(top5, "z", calibration, bigram)["candidates"] == kept
+    # 이미 들어 있으면 그대로
+    assert rerank(top5, None, 2.0, bigram, keep_top1=True) == rerank(top5, None, 2.0, bigram)
+
+
+def test_reliability_and_confusion():
+    probs = np.array([[.95, .05], [.95, .05], [.35, .65]])
+    y = np.array([0, 1, 1])
+    assert report.confusion(probs, y, 2).tolist() == [[1, 0], [1, 1]]
+    points = report.reliability(probs, y)
+    assert [n for _, _, n in points] == [1, 2] and points[1][1] == 0.5
+
+
+def test_context_pairs_skip_first_word_and_need_samples():
+    y = np.array([0, 0, 1])
+    pairs = context_eval.attach_samples([["x", "a", "b"]], ["a", "b"], y, 0)
+    assert [(prev, int(y[i])) for prev, i in pairs] == [("x", 0), ("a", 1)]
+    assert pairs == context_eval.attach_samples([["x", "a", "b"]], ["a", "b"], y, 0)
+    with pytest.raises(ValueError, match="없는"):
+        context_eval.attach_samples([["a", "c"]], ["a", "b", "c"], y, 0)
+
+
+def test_report_evaluate_reject_and_context_flow(tmp_path, monkeypatch):
+    """학습 -> 보정 -> 그림 -> 맥락 tune -> 시험 평가 -> 맥락 eval -> 거부 시험."""
+    words = ["a", "b", "c"]
+    index = make_motion_data(tmp_path, ["p1", "p2", "p3"], words, 6)
+    split = write_split(tmp_path, {("fake", "p1"): "train", ("fake", "p2"): "val",
+                                   ("fake", "p3"): "test"})
+    (tmp_path / "words.txt").write_text("\n".join(words), encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    where = ["--index", str(index), "--split-file", str(split)]
+    train.main(["--encoder", "cnn1d", "--words", "words.txt", "--epochs", "3",
+                "--name", "m"] + where)
+    folder = tmp_path / "models/m_s42"
+    model = ["--model-dir", str(folder)]
+    calibrate.main(model)
+    val_before = (folder / "val_outputs.npz").read_bytes()
+
+    report.main(model)
+    assert [r["word"] for r in read_csv("results/per_word_m_s42.csv")[1]] == words
+    for name in ("confusion_m_s42.png", "reliability_m_s42.png"):
+        assert (tmp_path / "results/figures" / name).stat().st_size > 1000
+
+    write_csv("seq.csv", ["scenario", "seq_id", "words", "use"],
+              [{"scenario": "s", "seq_id": 1, "words": "a b c", "use": "tune"},
+               {"scenario": "s", "seq_id": 2, "words": "c a", "use": "eval"}])
+    bigram = {"vocab": words, "prob": {a: {b: 1 / 3 for b in words} for a in words}}
+    (tmp_path / "bigram.json").write_text(json.dumps(bigram), encoding="utf-8")
+    cooc = {"vocab": words, "count": {"a": {"b": 5}}}
+    (tmp_path / "cooc.json").write_text(json.dumps(cooc), encoding="utf-8")
+    context = model + ["--sequences", "seq.csv", "--bigram", "bigram.json",
+                       "--cooc", "cooc.json"]
+    context_eval.main(context + ["--use", "tune"])
+    tune = read_csv("results/exp1_context_m_s42_tune.csv")[1]
+    assert len(tune) == 6 * 5 * 2 and {r["n"] for r in tune} == {"2"}
+
+    with pytest.raises(SystemExit):  # lambda, mix를 적기 전
+        context_eval.main(context + ["--use", "eval"])
+    path = folder / "calibration.json"
+    values = json.loads(path.read_text(encoding="utf-8"))
+    values.update({"lambda": 0.5, "mix": 0.5, "threshold": 0.3})
+    path.write_text(json.dumps(values), encoding="utf-8")
+    with pytest.raises(SystemExit):  # 시험 분할 점수가 아직 없음. 검증 점수를 대신 쓰지 않음
+        context_eval.main(context + ["--use", "eval"])
+
+    final_eval.main(model + ["--split", "val"] + where)
+    assert not (folder / "test_outputs.npz").exists()
+    final_eval.main(model + ["--split", "test", "--out", "results/test.csv"] + where)
+    assert (folder / "val_outputs.npz").read_bytes() == val_before
+    with np.load(folder / "test_outputs.npz") as saved:
+        assert len(saved["y"]) == 18
+    rows = read_csv("results/test.csv")[1]
+    assert {r["condition"] for r in rows} == {"all", "person1"}
+    assert {r["eval_split"] for r in rows} == {"test"}
+    assert all("p3" not in r.values() for r in rows)  # 원본 사람 번호는 남기지 않음
+
+    context_eval.main(context + ["--use", "eval"])
+    eval_rows = read_csv("results/exp1_context_m_s42_eval.csv")[1]
+    assert [r["lambda"] for r in eval_rows] == ["0", "0.5"] and eval_rows[0]["n"] == "1"
+
+    outside = read_csv(index)[1][:5]
+    write_csv("outside.csv", INDEX, [{**r, "word": "목록밖"} for r in outside])
+    reject_eval.main(model + ["--index", "outside.csv"])
+    table = read_csv("results/exp1_reject_m_s42.csv")[1]
+    rates = [float(r["false_confirm_rate"]) for r in table]
+    assert rates == sorted(rates, reverse=True) and table[0]["n"] == "5"
+    write_csv("mixed.csv", INDEX, outside)  # 목록 안의 단어가 섞임
+    with pytest.raises(SystemExit):
+        reject_eval.main(model + ["--index", "mixed.csv"])

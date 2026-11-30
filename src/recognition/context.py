@@ -22,8 +22,11 @@ def context_prob(previous, word, bigram=None, cooc=None, mix=0.0):
     return (1 - mix) * b + mix * c
 
 
-def rerank(top5, previous, lam, bigram=None, cooc=None, mix=0.0, k=3):
-    """점수 = 모델 확률 x 맥락 확률^lam. 맥락을 안 쓰면 score와 prob가 같다."""
+def rerank(top5, previous, lam, bigram=None, cooc=None, mix=0.0, k=3, keep_top1=False):
+    """점수 = 모델 확률 x 맥락 확률^lam. 맥락을 안 쓰면 score와 prob가 같다.
+
+    keep_top1이면 모델 확률 1등이 k개에서 밀려났을 때 마지막 자리에 넣는다.
+    """
     use = previous is not None and bool(lam) and bool(bigram or cooc)
     scored = []
     for item in top5:
@@ -33,4 +36,10 @@ def rerank(top5, previous, lam, bigram=None, cooc=None, mix=0.0, k=3):
         scale = sum(s["prob"] for s in scored) / (sum(s["score"] for s in scored) or 1.0)
         for s in scored:
             s["score"] *= scale
-    return sorted(scored, key=lambda s: -s["score"])[:k]
+    ordered = sorted(scored, key=lambda s: -s["score"])
+    result = ordered[:k]
+    if keep_top1:
+        best = max(scored, key=lambda s: s["prob"])
+        if best not in result:
+            result[-1] = best
+    return result
