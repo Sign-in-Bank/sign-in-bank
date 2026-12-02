@@ -29,6 +29,7 @@ meta.csv의 flags (2026-12-02 09번 확인 기준)
     end_over        라벨 끝이 마지막 프레임보다 뒤 (마지막 프레임으로 자름)
     label_issue     이 사람의 라벨이 다른 단어로 적힘 (label_issues.csv)
     nan_heavy       NaN이 절반 넘음
+    label_alias     02번 라벨 중 사람 번호가 REAL25로 적힌 55단어(275개)를 P02 라벨로 대신 씀 (아래 LABEL_PERSON_ALIAS)
 """
 import argparse
 import csv
@@ -63,6 +64,11 @@ META_FIELDS = ["sample_id", "word_id", "word", "person_id", "view", "zip_file", 
                "label_start_frame", "label_end_frame", "flags"]
 
 BODY_SLOTS = list(range(len(joints.OPENPOSE_BODY)))  # 공통 0~5
+
+# 02번 라벨 중 55단어(275개)는 사람 번호가 REAL25로 적혀 있다 (aihub_labels.py의 알려진 라벨 문제).
+# 키포인트 zip에서는 같은 묶음 이름이 REAL02이므로, P02 라벨이 없을 때만 P25 라벨을 찾는다.
+# 같은 사람인지 영상으로 확인한 것은 아니라서, 이렇게 쓴 샘플은 meta의 flags에 label_alias로 표시한다.
+LABEL_PERSON_ALIAS = {"aihub_P02": "aihub_P25"}
 
 
 # ---------- 표 읽기/쓰기 ----------
@@ -178,6 +184,10 @@ def process_zip(path, labels, names, issues, overwrite=False, limit=None):
             npz_path = os.path.join(OUT_DIR, f"{sample_id}.npz")
 
             lab = labels.get((word_id, person_id, view))
+            aliased = False
+            if lab is None and person_id in LABEL_PERSON_ALIAS:
+                lab = labels.get((word_id, LABEL_PERSON_ALIAS[person_id], view))
+                aliased = lab is not None
             if lab is None:
                 stats["라벨 없음"] += 1
                 continue
@@ -225,6 +235,8 @@ def process_zip(path, labels, names, issues, overwrite=False, limit=None):
             end_f = min(max(end_f, start_f), T - 1)
             if (word_id, person_id) in issues:
                 flags.append("label_issue")
+            if aliased:
+                flags.append("label_alias")
             if np.isnan(kp).mean() > 0.5:
                 flags.append("nan_heavy")
             if bad_json:
