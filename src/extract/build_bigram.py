@@ -2,33 +2,36 @@
 
 실행: python -m src.extract.build_bigram
 
-assets/scenarios/sequences.csv의 use가 context인 줄만 센다. eval 줄은 평가용이라 넣지 않는다.
+assets/scenarios/sequences.csv의 use가 context인 줄만 센다. tune 줄(맥락 값 조정용)과
+eval 줄(최종 평가용)은 넣지 않는다.
 """
 import argparse
 import json
 from collections import Counter
+from itertools import combinations
 from pathlib import Path
 
 from src.utils import read_csv, write_csv
 
 COLUMNS = ["scenario", "seq_id", "words", "use"]
-USES = ("context", "eval")
+USES = ("context", "tune", "eval")
 
 
 def context_sequences(rows):
-    """context 줄의 단어 목록들. eval과 순서가 똑같은 context 줄이 있으면 막는다."""
+    """context 줄의 단어 목록들. 똑같은 순서가 두 가지 use에 적혀 있으면 막는다."""
     grouped = {use: [] for use in USES}
     for row in rows:
         use = row["use"].strip()
         if use not in USES:
-            raise ValueError(f"use는 context 또는 eval: {row}")
+            raise ValueError(f"use는 {', '.join(USES)} 중 하나: {row}")
         words = tuple(row["words"].split())
         if not words:
             raise ValueError(f"words가 비어 있음: {row}")
         grouped[use].append(words)
-    leaked = set(grouped["context"]) & set(grouped["eval"])
-    if leaked:
-        raise ValueError(f"평가용 순서가 context에도 있음: {sorted(leaked)}")
+    for first, second in combinations(USES, 2):
+        leaked = set(grouped[first]) & set(grouped[second])
+        if leaked:
+            raise ValueError(f"같은 순서가 {first}와 {second}에 모두 있음: {sorted(leaked)}")
     if not grouped["context"]:
         raise ValueError("use가 context인 줄이 없음")
     return grouped["context"]
