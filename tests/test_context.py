@@ -73,18 +73,23 @@ def row(words, use):
     return {"scenario": "s", "seq_id": "1", "words": words, "use": use}
 
 
-def test_eval_rows_are_excluded():
-    rows = [row("어제 카드 잃어버리다", "context"), row("카드 어제 잃어버리다", "eval")]
+def test_tune_and_eval_rows_are_excluded():
+    rows = [row("어제 카드 잃어버리다", "context"), row("카드 어제 잃어버리다", "eval"),
+            row("잃어버리다 카드", "tune")]
     table = build_bigram(context_sequences(rows), alpha=1.0, vocab=["돈"])
     prob = table["prob"]
     assert table["vocab"] == sorted(["어제", "카드", "잃어버리다", "돈"])
     assert prob["어제"]["카드"] == pytest.approx(2 / 5)
     assert prob["카드"]["어제"] == pytest.approx(1 / 5)  # eval의 순서는 세지 않음
+    assert prob["잃어버리다"]["카드"] == pytest.approx(1 / 4)  # tune의 순서도 세지 않음
     assert all(sum(p.values()) == pytest.approx(1) for p in prob.values())
 
 
 @pytest.mark.parametrize("rows", [
     [row("어제 카드", "context"), row("어제 카드", "eval")],
+    [row("어제 카드", "context"), row("어제 카드", "tune")],
+    [row("카드", "context"), row("어제 카드", "tune"), row("어제 카드", "eval")],
+    [row("어제 카드", "tune")],
     [row("어제 카드", "evaluation")],
     [row("어제 카드", "eval")],
     [row(" ", "context")],

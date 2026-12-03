@@ -8,7 +8,7 @@
 |---|---|---|
 | `assets/words_candidates.csv` | 기획 인식 후보표 71개(후보 상태) | 확정되면 status를 확정/제외로 바꾸기. 결과 검사와 개수 보고서에 쓰임 |
 | `assets/cooc_rules.csv` | **임시 단어와 표현** | 확정 단어로 바꾸기. word는 우리 단어, expressions는 같은 뜻 표현(띄어쓰기로 구분, 동사는 '~다' 기본형) |
-| `assets/scenarios/sequences.csv` | 제목 줄만 있음 | 시나리오의 단어 순서 적기. 열: scenario, seq_id, words(띄어쓰기로 구분), use(context 또는 eval) |
+| `assets/scenarios/sequences.csv` | 제목 줄만 있음 | 시나리오의 단어 순서 적기. 열: scenario, seq_id, words(띄어쓰기로 구분), use(context, tune, eval 중 하나) |
 | 녹화 명령의 `--words` | 실행할 때 입력 | 촬영할 단어 적기 |
 
 `cooc_rules.csv`를 고칠 때 주의:
@@ -22,8 +22,9 @@
 
 시나리오 순서를 적을 때 주의:
 
-- 같은 순서를 context와 eval에 함께 적을 수 없다 (오류가 난다).
-- 시나리오마다 다르게 말하는 순서 중 1개는 eval로 둔다.
+- context는 맥락 표를 만들 때, tune은 맥락 값(λ, 섞는 비율)을 고를 때, eval은 최종 평가에만 쓴다. 맥락 표에는 context만 센다.
+- 같은 순서를 두 가지 use에 함께 적을 수 없다 (오류가 난다).
+- 시나리오마다 다르게 말하는 순서를 3개 이상 적어 context, tune, eval에 1개 이상씩 두는 것을 권한다.
 
 ## 2. 실행 방법 (저장소 폴더에서, signbank 환경)
 
