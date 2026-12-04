@@ -97,8 +97,8 @@ def load_frames(path, start_sec, end_sec, width=960):
         capture.release()
 
 
-def play(frames, fps, caption):
-    """키를 누를 때까지 반복 재생하고 누른 키를 돌려준다. 초록 테두리 = 단어 구간."""
+def play(frames, fps, caption, keys="ydunsq"):
+    """키를 누를 때까지 반복 재생하고 keys 중 누른 키를 돌려준다. 초록 테두리 = 단어 구간."""
     import cv2
 
     slow = False
@@ -118,7 +118,7 @@ def play(frames, fps, caption):
             char = chr(key & 0xFF).lower()
             if char == "z":
                 slow = not slow
-            elif char in "ydunsq":
+            elif char in keys:
                 return char
         if cv2.waitKey(500) != -1:  # 반복 사이에 잠깐 멈춤
             continue
