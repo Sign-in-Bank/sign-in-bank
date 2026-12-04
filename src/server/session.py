@@ -1,0 +1,219 @@
+"""상담 한 건의 상태와 단어 목록을 관리한다.
+
+입출력(WebSocket, 인식·문장 함수 호출)은 하지 않고 상태만 바꾼다. 그래서 테스트하기 쉽다.
+app.py가 메시지를 받으면 여기서 지금 단계에 할 수 있는지 확인하고 상태를 바꾼다.
+
+단계
+    WAITING -> INPUT -> REVIEW -> SENT <-> CARD
+    SENT에서 다시 단어를 입력하면 새 회차(INPUT)
+    어느 단계에서든 handoff -> HANDOFF
+"""
+from enum import Enum
+
+
+class State(Enum):
+    WAITING = "대기"
+    INPUT = "입력 중"
+    REVIEW = "마지막 확인"
+    SENT = "문장 전달"
+    CARD = "카드 응답 대기"
+    HANDOFF = "넘김"
+
+
+class SessionError(Exception):
+    """화면에 보여 줄 오류. code는 messages.md의 오류 표와 같다"""
+
+    def __init__(self, code, message, retry=False):
+        super().__init__(message)
+        self.code = code
+        self.message = message
+        self.retry = retry
+
+    def to_message(self):
+        return {"type": "error", "code": self.code, "message": self.message, "retry": self.retry}
+
+
+DEFAULT_OPTIONS = {
+    "decision": [{"value": "yes", "text": "예"}, {"value": "no", "text": "아니요"}],
+    "response": [{"value": "ok", "text": "알겠어요"}, {"value": "unclear", "text": "모르겠어요"}],
+}
+
+
+def card_options(card):
+    """카드의 선택지. options가 없으면 종류별 기본 선택지"""
+    opts = card.get("options")
+    if opts:
+        return [{"value": o.get("value", o.get("text")), "text": o.get("text", o.get("value"))}
+                for o in opts]
+    return DEFAULT_OPTIONS.get(card.get("kind"), DEFAULT_OPTIONS["response"])
+
+
+class Session:
+    def __init__(self, sid="s01"):
+        self.sid = sid
+        self.state = State.WAITING
+        self.round = 0
+        self.words = []          # [{"word", "status", "candidates"}] 순서 = 고객이 말한 순서
+        self.sending = False     # send 처리 중 (중복 send 막기)
+        self.pending_card = None
+        self.history = []        # 회차별 기록 (보낸 단어, 카드, 답)
+
+    # ---------- 공통 ----------
+
+    def _need(self, *states):
+        if self.state not in states:
+            raise SessionError("bad_state", f"지금 단계({self.state.value})에서는 할 수 없어요")
+
+    def _check_index(self, index, size, allow_end=False):
+        limit = size if allow_end else size - 1
+        if not isinstance(index, int) or isinstance(index, bool) or not 0 <= index <= limit:
+            raise SessionError("bad_input", f"단어 칸 번호가 맞지 않아요: {index}")
+
+    def _starts_new_round(self):
+        return self.state in (State.WAITING, State.SENT)
+
+    def words_view(self):
+        return [{"index": i, "word": w["word"], "status": w["status"], "candidates": w["candidates"]}
+                for i, w in enumerate(self.words)]
+
+    def snapshot(self):
+        return {"type": "state", "state": self.state.name, "label": self.state.value,
+                "round": self.round, "words": self.words_view(), "pending_card": self.pending_card}
+
+    # ---------- 단어 입력 ----------
+
+    def check_segment(self, insert_index=None, edit_index=None):
+        """word_segment를 받을 수 있는지 미리 확인 (인식 함수 부르기 전에)"""
+        self._need(State.WAITING, State.INPUT, State.REVIEW, State.SENT)
+        if self.sending:
+            raise SessionError("already_sent", "직원에게 보내는 중이에요")
+        if insert_index is not None and edit_index is not None:
+            raise SessionError("bad_input", "insert_index와 edit_index는 함께 쓸 수 없어요")
+        size = 0 if self._starts_new_round() else len(self.words)
+        if edit_index is not None:
+            self._check_index(edit_index, size)
+        if insert_index is not None:
+            self._check_index(insert_index, size, allow_end=True)
+
+    def prev_word(self, insert_index=None, edit_index=None):
+        """인식에 넘길 앞 단어 (없으면 None)"""
+        if self._starts_new_round():
+            return None
+        pos = edit_index if edit_index is not None else insert_index
+        if pos is None:
+            pos = len(self.words)
+        return self.words[pos - 1]["word"] if pos > 0 else None
+
+    def add_word(self, result, insert_index=None, edit_index=None):
+        """인식 결과를 단어 목록에 넣고 들어간 칸 번호를 돌려준다"""
+        self.check_segment(insert_index, edit_index)
+        if self._starts_new_round():
+            self.round += 1
+            self.words = []
+            self.pending_card = None
+        item = {"word": result.get("word"), "status": result["status"],
+                "candidates": list(result.get("candidates") or [])}
+        if edit_index is not None:
+            self.words[edit_index] = item
+            index = edit_index
+        elif insert_index is not None:
+            self.words.insert(insert_index, item)
+            index = insert_index
+        else:
+            self.words.append(item)
+            index = len(self.words) - 1
+        if self.state != State.REVIEW:
+            self.state = State.INPUT
+        return index
+
+    def _choose(self, index, word):
+        self._need(State.INPUT, State.REVIEW)
+        self._check_index(index, len(self.words))
+        item = self.words[index]
+        allowed = {c.get("word") for c in item["candidates"]}
+        if item["word"]:
+            allowed.add(item["word"])
+        if word not in allowed:
+            raise SessionError("bad_input", f"'{word}'은(는) 이 칸의 후보가 아니에요")
+        item["word"] = word
+        item["status"] = "picked"
+
+    def pick(self, index, word):
+        self._choose(index, word)
+
+    def edit(self, op, index, word=None):
+        if op == "replace":
+            self._choose(index, word)
+        elif op == "delete":
+            self._need(State.INPUT, State.REVIEW)
+            self._check_index(index, len(self.words))
+            del self.words[index]
+        else:
+            raise SessionError("bad_input", f"op는 replace나 delete여야 해요: {op}")
+
+    # ---------- 확인과 전달 ----------
+
+    def done(self):
+        self._need(State.INPUT, State.REVIEW)
+        if not self.words:
+            raise SessionError("no_words", "아직 입력한 단어가 없어요")
+        self.state = State.REVIEW
+        return {"type": "review", "words": self.words_view()}
+
+    def start_send(self):
+        """보낼 단어 목록 (미인식은 None). 이미 보냈거나 보내는 중이면 오류"""
+        if self.sending or self.state in (State.SENT, State.CARD):
+            raise SessionError("already_sent", "이미 직원에게 보냈어요")
+        self._need(State.REVIEW)
+        if not self.words:
+            raise SessionError("no_words", "보낼 단어가 없어요")
+        self.sending = True
+        return [w["word"] if w["status"] != "unknown" else None for w in self.words]
+
+    def finish_send(self, result):
+        """문장 정리 결과로 직원에게 보낼 summary를 만든다. 실패해도 원래 단어는 보낸다"""
+        words = [w["word"] if w["status"] != "unknown" else None for w in self.words]
+        guard = result.get("guard", "error")
+        summary = {
+            "type": "summary", "round": self.round,
+            "words": words,
+            "unknown": [i for i, w in enumerate(self.words) if w["status"] == "unknown"],
+            "guard": guard,
+            "sentence": result.get("sentence") if guard == "pass" else None,
+            "source": result.get("source", "none"),
+            "gen_ms": result.get("gen_ms"),
+        }
+        self.sending = False
+        self.state = State.SENT
+        self.history.append({"round": self.round, "summary": summary, "cards": []})
+        return summary
+
+    # ---------- 카드 ----------
+
+    def send_card(self, card):
+        self._need(State.SENT, State.CARD)
+        self.pending_card = {**card, "options": card_options(card)}
+        self.state = State.CARD
+        return {"type": "card", "card": self.pending_card}
+
+    def answer_card(self, card_id, answer):
+        self._need(State.CARD)
+        card = self.pending_card
+        if card_id != card["id"]:
+            raise SessionError("bad_input", "지금 답할 카드가 아니에요")
+        option = next((o for o in card["options"] if o["value"] == answer), None)
+        if option is None:
+            raise SessionError("bad_input", f"없는 선택지예요: {answer}")
+        if self.history:
+            self.history[-1]["cards"].append({"card_id": card_id, "answer": answer})
+        self.pending_card = None
+        self.state = State.SENT
+        return {"type": "card_answer", "card_id": card_id, "answer": answer, "text": option["text"]}
+
+    # ---------- 넘김 ----------
+
+    def handoff(self, by):
+        self.state = State.HANDOFF
+        self.sending = False
+        self.pending_card = None
+        return {"type": "handoff", "by": by}

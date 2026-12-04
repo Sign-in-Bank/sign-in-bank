@@ -1,0 +1,250 @@
+"""시연 서버: 한 페이지의 고객 패널과 직원 패널을 WebSocket으로 연결한다.
+
+실행 (sign-in-bank 폴더에서):
+    uvicorn src.server.app:app --reload
+브라우저: http://localhost:8000
+
+메시지 형식은 src/server/messages.md.
+인식·문장 정리·카드는 src/server/handlers.py(팀원 담당)의 함수를 쓰고,
+아직 없으면 이 파일 아래쪽의 가짜 함수를 쓴다.
+"""
+import asyncio
+import json
+import time
+from pathlib import Path
+
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi.responses import FileResponse
+
+from src.server.session import Session, SessionError
+
+try:
+    from src.server import handlers
+except ImportError:
+    handlers = None
+
+try:  # 인식 담당의 가짜 함수 (src/recognition/README.md)
+    from src.recognition.predict import fake_predict
+except ImportError:
+    fake_predict = None
+
+HERE = Path(__file__).parent
+CARDS_JSON = HERE / "cards" / "cards.json"
+RECOGNIZE_TIMEOUT = 10
+SUMMARY_TIMEOUT = 35
+
+ROLES = ("customer", "staff")
+ALLOWED = {
+    "customer": {"word_segment", "word_pick", "word_edit", "done", "send", "card_answer", "handoff"},
+    "staff": {"card", "handoff"},
+}
+
+
+# ---------- 가짜 함수 (handlers.py가 준비되면 자동으로 안 씀) ----------
+
+def _own_fake(status):
+    """src.recognition.predict.fake_predict를 못 읽을 때 쓰는 같은 형식의 가짜 결과"""
+    cands = [{"word": w, "prob": p, "score": p} for w, p in (("카드", 0.41), ("통장", 0.33), ("돈", 0.12))]
+    top5 = [{"word": c["word"], "prob": c["prob"]} for c in cands] + \
+           [{"word": "어제", "prob": 0.08}, {"word": "멈추다", "prob": 0.06}]
+    return {"status": status, "word": "카드" if status == "confirmed" else None,
+            "candidates": cands, "top5": top5, "context_used": False, "threshold": None,
+            "model_version": "fake-server", "latency_ms": 0}
+
+
+def fake_recognize(segment, prev_word):
+    """웹캠 연결 전 테스트용. segment의 test(confirmed/candidates/unknown)로 결과를 고른다.
+    test_word가 있으면 confirmed의 단어를 그 단어로 바꾼다 (시연 버튼 이름과 맞추려고)"""
+    time.sleep(0.3)
+    status = segment.get("test", "confirmed")
+    result = fake_predict(status=status) if fake_predict else _own_fake(status)
+    word = segment.get("test_word")
+    if status == "confirmed" and word:
+        result = {**result, "word": word,
+                  "candidates": [{"word": word, "prob": 0.91, "score": 0.91}]
+                  + [c for c in result.get("candidates", []) if c.get("word") != word][:2]}
+    return result
+
+
+def fake_summarize(words):
+    """미인식이 있으면 검사에서 막힘, 없으면 단어를 이은 임시 문장"""
+    t0 = time.time()
+    time.sleep(1.0)
+    if any(w is None for w in words):
+        return {"guard": "blocked", "sentence": None, "source": "template",
+                "gen_ms": int((time.time() - t0) * 1000)}
+    return {"guard": "pass", "sentence": " ".join(words) + " (임시 문장)", "source": "template",
+            "gen_ms": int((time.time() - t0) * 1000)}
+
+
+FAKE_CARDS = [
+    {"id": "D-card-stop", "kind": "decision", "scenario": "카드 분실",
+     "question": "지금 카드를 멈출까요?",
+     "options": [{"value": "yes", "text": "예"}, {"value": "no", "text": "아니요"}]},
+    {"id": "R-id-card", "kind": "response", "scenario": "공통", "text": "신분증을 주세요."},
+]
+
+
+def load_cards():
+    if handlers and hasattr(handlers, "get_cards"):
+        return handlers.get_cards()
+    if CARDS_JSON.exists():
+        return json.loads(CARDS_JSON.read_text(encoding="utf-8"))
+    return FAKE_CARDS
+
+
+recognize = getattr(handlers, "recognize", None) or fake_recognize
+summarize = getattr(handlers, "summarize", None) or fake_summarize
+
+
+# ---------- 서버 ----------
+
+app = FastAPI(title="Sign-in Bank 시연 서버")
+session = Session()
+clients = {role: set() for role in ROLES}
+
+
+async def send_to(role, message):
+    """한 패널(연결된 탭 전부)에 보내기. 끊긴 연결은 정리"""
+    dead = []
+    for ws in list(clients[role]):
+        try:
+            await ws.send_json(message)
+        except Exception:
+            dead.append(ws)
+    for ws in dead:
+        clients[role].discard(ws)
+
+
+async def send_both(message):
+    for role in ROLES:
+        await send_to(role, message)
+
+
+async def run(fn, *args, timeout):
+    """동기 함수를 다른 스레드에서 실행해 패널이 멈추지 않게 한다"""
+    return await asyncio.wait_for(asyncio.to_thread(fn, *args), timeout)
+
+
+async def handle(role, msg):
+    kind = msg.get("type")
+    if kind not in ALLOWED["customer"] | ALLOWED["staff"]:
+        raise SessionError("unknown_type", f"없는 메시지 종류예요: {kind}")
+    if kind not in ALLOWED[role]:
+        raise SessionError("not_allowed", f"{role} 패널은 {kind}를 보낼 수 없어요")
+
+    if kind == "word_segment":
+        for key in ("frames", "fps", "width", "height"):
+            if key not in msg:
+                raise SessionError("bad_input", f"word_segment에 {key}가 없어요")
+        ins, edit = msg.get("insert_index"), msg.get("edit_index")
+        session.check_segment(ins, edit)
+        prev = session.prev_word(ins, edit)
+        await send_to("customer", {"type": "status", "busy": True, "stage": "recognize"})
+        try:
+            result = await run(recognize, msg, prev, timeout=RECOGNIZE_TIMEOUT)
+        except FileNotFoundError:
+            raise SessionError("model_missing", "인식 모델이 준비되지 않았어요. 직원에게 알려 주세요")
+        except ValueError:
+            # 좌표 모양이 틀렸거나 두 어깨가 보이는 프레임이 없음
+            raise SessionError("recognize_failed", "몸이 잘 보이지 않았어요. 어깨와 두 손이 화면에 들어오게 다시 해 주세요",
+                               retry=True)
+        except Exception as e:
+            raise SessionError("recognize_failed", f"인식에 실패했어요. 다시 해 주세요 ({type(e).__name__})",
+                               retry=True)
+        finally:
+            await send_to("customer", {"type": "status", "busy": False, "stage": "recognize"})
+        index = session.add_word(result, ins, edit)
+        await send_to("customer", {"type": "word_result", "index": index, **result})
+
+    elif kind == "word_pick":
+        session.pick(msg.get("index"), msg.get("word"))
+
+    elif kind == "word_edit":
+        session.edit(msg.get("op"), msg.get("index"), msg.get("word"))
+
+    elif kind == "done":
+        await send_to("customer", session.done())
+
+    elif kind == "send":
+        words = session.start_send()
+        await send_both({"type": "status", "busy": True, "stage": "summary"})
+        try:
+            result = await run(summarize, words, timeout=SUMMARY_TIMEOUT)
+        except Exception:
+            result = {"guard": "error", "sentence": None, "source": "none", "gen_ms": None}
+        finally:
+            await send_both({"type": "status", "busy": False, "stage": "summary"})
+        summary = session.finish_send(result)
+        await send_to("staff", summary)
+        await send_to("customer", {"type": "sent", "guard": summary["guard"]})
+
+    elif kind == "card":
+        card = next((c for c in load_cards() if c.get("id") == msg.get("card_id")), None)
+        if card is None:
+            raise SessionError("unknown_card", f"없는 카드예요: {msg.get('card_id')}")
+        await send_to("customer", session.send_card(card))
+
+    elif kind == "card_answer":
+        await send_to("staff", session.answer_card(msg.get("card_id"), msg.get("answer")))
+
+    elif kind == "handoff":
+        await send_both(session.handoff(role))
+
+    await send_both(session.snapshot())
+
+
+@app.on_event("startup")
+async def warmup():
+    """모델은 처음 부를 때 느리므로 서버를 시작할 때 미리 읽는다 (handlers.warmup이 있으면)"""
+    fn = getattr(handlers, "warmup", None)
+    if fn:
+        try:
+            await asyncio.to_thread(fn)
+        except Exception as e:
+            print(f"[warmup] 모델을 미리 읽지 못했어요: {type(e).__name__}: {e}")
+
+
+@app.get("/")
+async def index():
+    return FileResponse(HERE / "static" / "demo.html")
+
+
+@app.post("/reset")
+async def reset():
+    """시연을 처음부터 다시 (테스트용)"""
+    global session
+    session = Session()
+    await send_both(session.snapshot())
+    return {"ok": True}
+
+
+@app.websocket("/ws/{role}")
+async def ws_endpoint(ws: WebSocket, role: str):
+    if role not in ROLES:
+        await ws.close(code=1008)
+        return
+    await ws.accept()
+    clients[role].add(ws)
+    await ws.send_json(session.snapshot())
+    if role == "staff":
+        await ws.send_json({"type": "card_list", "cards": load_cards()})
+    try:
+        while True:
+            text = await ws.receive_text()
+            try:
+                msg = json.loads(text)
+                if not isinstance(msg, dict):
+                    raise ValueError
+            except ValueError:
+                await ws.send_json(SessionError("bad_json", "JSON 형식이 아니에요").to_message())
+                continue
+            try:
+                await handle(role, msg)
+            except SessionError as e:
+                await ws.send_json(e.to_message())
+    except WebSocketDisconnect:
+        pass
+    finally:
+        clients[role].discard(ws)
+

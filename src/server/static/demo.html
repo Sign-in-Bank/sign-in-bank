@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign-in Bank 시연 (임시)</title>
+<style>
+  :root { --line:#d0d5dd; --muted:#667085; --blue:#2563eb; --red:#dc2626; --green:#16a34a; --amber:#d97706; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, "Malgun Gothic", sans-serif; background:#f2f4f7; color:#101828; }
+  header { padding:10px 16px; background:#fff; border-bottom:1px solid var(--line); display:flex; gap:12px; align-items:center; }
+  header h1 { font-size:16px; margin:0; }
+  header .note { color:var(--muted); font-size:13px; }
+  main { display:grid; grid-template-columns:1fr 1fr; gap:12px; padding:12px; }
+  @media (max-width: 800px) { main { grid-template-columns:1fr; } }
+  section { background:#fff; border:1px solid var(--line); border-radius:10px; padding:14px; min-height:70vh; }
+  h2 { font-size:15px; margin:0 0 8px; display:flex; justify-content:space-between; align-items:center; }
+  .conn { font-size:12px; font-weight:normal; padding:2px 8px; border-radius:99px; background:#fee2e2; color:var(--red); }
+  .conn.on { background:#dcfce7; color:var(--green); }
+  .bar { font-size:13px; color:var(--muted); margin-bottom:10px; min-height:20px; }
+  .busy { color:var(--amber); font-weight:600; }
+  .block { border-top:1px dashed var(--line); padding-top:10px; margin-top:10px; }
+  .label { font-size:12px; color:var(--muted); margin-bottom:6px; }
+  button { font:inherit; font-size:14px; padding:6px 10px; border:1px solid var(--line); background:#fff; border-radius:8px; cursor:pointer; margin:0 4px 6px 0; }
+  button.primary { background:var(--blue); color:#fff; border-color:var(--blue); }
+  button.warn { color:var(--red); border-color:#fca5a5; }
+  button:disabled { opacity:.45; cursor:not-allowed; }
+  .words { display:flex; flex-wrap:wrap; gap:6px; }
+  .chip { border:1px solid var(--line); border-radius:8px; padding:6px 8px; font-size:14px; }
+  .chip.unknown { border-color:#fca5a5; background:#fef2f2; }
+  .chip.candidates { border-color:#fcd34d; background:#fffbeb; }
+  .chip small { color:var(--muted); display:block; font-size:11px; }
+  .chip button { font-size:12px; padding:2px 6px; margin:4px 2px 0 0; }
+  .card { border:2px solid var(--blue); border-radius:10px; padding:10px; }
+  .summary { border:1px solid var(--line); border-radius:8px; padding:8px; margin-bottom:8px; font-size:14px; }
+  .tag { display:inline-block; font-size:12px; padding:1px 6px; border-radius:6px; margin-left:4px; }
+  .tag.pass { background:#dcfce7; color:var(--green); }
+  .tag.fail { background:#fee2e2; color:var(--red); }
+  .error { color:var(--red); font-size:13px; min-height:18px; }
+  .log { font-size:13px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Sign-in Bank 시연 (임시 페이지)</h1>
+  <span class="note">프론트 초안이 나오면 바뀝니다 · 인식/문장은 가짜 함수</span>
+  <button onclick="fetch('/reset',{method:'POST'})">처음부터</button>
+</header>
+<main>
+  <!-- 고객 패널 -->
+  <section id="customer">
+    <h2>고객 패널 <span class="conn" id="c-conn">연결 끊김</span></h2>
+    <div class="bar" id="c-bar"></div>
+    <div class="error" id="c-err"></div>
+
+    <div class="block">
+      <div class="label">① 수어 입력 (웹캠 대신 테스트 버튼)</div>
+      <button onclick="sign('confirmed','카드')">카드</button>
+      <button onclick="sign('confirmed','잃어버리다')">잃어버리다</button>
+      <button onclick="sign('confirmed','어제')">어제</button>
+      <button onclick="sign('confirmed','멈추다')">멈추다</button>
+      <button onclick="sign('candidates')">애매한 수어 (후보)</button>
+      <button onclick="sign('unknown')">못 알아보는 수어 (미인식)</button>
+    </div>
+
+    <div class="block">
+      <div class="label">② 인식한 단어 (후보를 눌러 고르기)</div>
+      <div class="words" id="c-words"></div>
+    </div>
+
+    <div class="block">
+      <button class="primary" id="btn-done" onclick="send('customer',{type:'done'})">다 말했어요</button>
+      <button class="primary" id="btn-send" onclick="send('customer',{type:'send'})">이 내용으로 직원에게 보내기</button>
+      <div class="bar" id="c-sent"></div>
+    </div>
+
+    <div class="block">
+      <div class="label">③ 직원이 보낸 카드</div>
+      <div id="c-card" class="log">아직 없음</div>
+    </div>
+
+    <div class="block">
+      <button class="warn" onclick="send('customer',{type:'handoff'})">수어 상담사 연결</button>
+    </div>
+  </section>
+
+  <!-- 직원 패널 -->
+  <section id="staff">
+    <h2>직원 패널 <span class="conn" id="s-conn">연결 끊김</span></h2>
+    <div class="bar" id="s-bar"></div>
+    <div class="error" id="s-err"></div>
+
+    <div class="block">
+      <div class="label">① 고객이 보낸 내용</div>
+      <div id="s-summary" class="log">아직 없음</div>
+    </div>
+
+    <div class="block">
+      <div class="label">② 카드 보내기</div>
+      <div id="s-cards"></div>
+    </div>
+
+    <div class="block">
+      <div class="label">③ 고객의 답</div>
+      <div id="s-answers" class="log">아직 없음</div>
+    </div>
+
+    <div class="block">
+      <button class="warn" onclick="send('staff',{type:'handoff'})">수어 상담사 연결</button>
+    </div>
+  </section>
+</main>
+
+<script>
+const sockets = {};
+let state = null;
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const P = { customer: 'c', staff: 's' };
+const busy = { customer: null, staff: null };
+
+function connect(role) {
+  const ws = new WebSocket(`ws://${location.host}/ws/${role}`);
+  sockets[role] = ws;
+  ws.onopen = () => { $(`${P[role]}-conn`).textContent = '연결됨'; $(`${P[role]}-conn`).classList.add('on'); };
+  ws.onclose = () => {
+    $(`${P[role]}-conn`).textContent = '연결 끊김 · 다시 연결 중';
+    $(`${P[role]}-conn`).classList.remove('on');
+    busy[role] = null; renderBar(role);
+    setTimeout(() => connect(role), 2000);
+  };
+  ws.onmessage = (e) => onMessage(role, JSON.parse(e.data));
+}
+
+function send(role, msg) {
+  $(`${P[role]}-err`).textContent = '';
+  const ws = sockets[role];
+  if (!ws || ws.readyState !== WebSocket.OPEN) {
+    $(`${P[role]}-err`).textContent = '서버와 연결이 끊겼어요. 다시 연결되면 해 주세요.';
+    return;
+  }
+  ws.send(JSON.stringify(msg));
+}
+
+function sign(test, word) {
+  // 실제로는 웹캠에서 뽑은 좌표(frames)를 보냄. 지금은 빈 좌표 + 테스트 값
+  send('customer', { type: 'word_segment', frames: [], fps: 30, width: 1280, height: 720,
+                     test, test_word: word });
+}
+
+const STAGE = { recognize: '인식하는 중…', summary: '문장 정리하는 중…' };
+
+function renderBar(role) {
+  const label = state ? `단계: ${state.label} · ${state.round}회차` : '';
+  const b = busy[role] ? ` <span class="busy">${STAGE[busy[role]] || '처리 중…'}</span>` : '';
+  $(`${P[role]}-bar`).innerHTML = label + b;
+}
+
+function onMessage(role, m) {
+  switch (m.type) {
+    case 'state':
+      state = m; renderBar(role);
+      if (role === 'customer') renderWords();
+      break;
+    case 'status':
+      busy[role] = m.busy ? m.stage : null; renderBar(role);
+      break;
+    case 'error':
+      $(`${P[role]}-err`).textContent = `⚠ ${m.message}` + (m.retry ? ' (다시 시도할 수 있어요)' : '');
+      break;
+    case 'word_result':
+    case 'review':
+      break; // 단어 목록은 state로 그림
+    case 'sent':
+      $('c-sent').textContent = m.guard === 'pass' ? '직원에게 보냈어요.' : '직원에게 단어를 그대로 보냈어요.';
+      break;
+    case 'card':
+      renderCard(m.card);
+      break;
+    case 'summary':
+      renderSummary(m);
+      break;
+    case 'card_list':
+      $('s-cards').innerHTML = m.cards.map(c =>
+        `<button onclick="send('staff',{type:'card',card_id:'${esc(c.id)}'})">${esc(c.question || c.text || c.id)}</button>`).join('');
+      break;
+    case 'card_answer':
+      appendLog('s-answers', `카드 ${esc(m.card_id)} → <b>${esc(m.text)}</b>`);
+      break;
+    case 'handoff':
+      $(`${P[role]}-err`).textContent = `수어 상담사 연결을 요청했어요 (${m.by === 'customer' ? '고객' : '직원'})`;
+      break;
+  }
+  updateButtons();
+}
+
+function renderWords() {
+  const box = $('c-words');
+  if (!state || !state.words.length) { box.innerHTML = '<span class="bar">아직 없음</span>'; return; }
+  const editable = state.state === 'INPUT' || state.state === 'REVIEW';
+  box.innerHTML = state.words.map(w => {
+    const name = w.word ?? (w.status === 'unknown' ? '알아보지 못함 · 후보에서 고르기' : '골라 주세요');
+    const cands = editable ? w.candidates.filter(c => c.word !== w.word).map(c =>
+      `<button onclick="send('customer',{type:'word_pick',index:${w.index},word:'${esc(c.word)}'})">${esc(c.word)}</button>`).join('') : '';
+    const del = editable ? `<button onclick="send('customer',{type:'word_edit',op:'delete',index:${w.index}})">지우기</button>` : '';
+    return `<div class="chip ${w.status}"><b>${esc(name)}</b><small>${w.index + 1}번째 · ${w.status}</small>${cands}${del}</div>`;
+  }).join('');
+}
+
+function renderCard(card) {
+  const title = card.question || card.text || card.id;
+  $('c-card').innerHTML = `<div class="card"><b>${esc(title)}</b><div style="margin-top:8px">` +
+    card.options.map(o =>
+      `<button class="primary" onclick="answer('${esc(card.id)}','${esc(o.value)}')">${esc(o.text)}</button>`).join('') +
+    '</div></div>';
+}
+
+function answer(cardId, value) {
+  send('customer', { type: 'card_answer', card_id: cardId, answer: value });
+  $('c-card').innerHTML = '답을 보냈어요.';
+}
+
+function renderSummary(m) {
+  const words = m.words.map((w, i) => w ?? `<span style="color:var(--red)">[${i + 1}번 미인식]</span>`).join(' / ');
+  const pass = m.guard === 'pass';
+  const tag = `<span class="tag ${pass ? 'pass' : 'fail'}">${pass ? '검사 통과' : '문장 없음: ' + esc(m.guard)}</span>`;
+  const sentence = pass ? `<div>문장: <b>${esc(m.sentence)}</b></div>` : '';
+  const html = `<div class="summary"><div>${m.round}회차 ${tag}</div>${sentence}<div>원래 단어: ${words}</div></div>`;
+  const box = $('s-summary');
+  box.innerHTML = (box.textContent === '아직 없음' ? '' : box.innerHTML) + html;
+}
+
+function appendLog(id, html) {
+  const box = $(id);
+  box.innerHTML = (box.textContent === '아직 없음' ? '' : box.innerHTML) + `<div>${html}</div>`;
+}
+
+function updateButtons() {
+  const s = state ? state.state : 'WAITING';
+  const working = !!busy.customer;
+  $('btn-done').disabled = working || !(s === 'INPUT');
+  $('btn-send').disabled = working || s !== 'REVIEW';
+  document.querySelectorAll('#s-cards button').forEach(b => b.disabled = !(s === 'SENT' || s === 'CARD'));
+}
+
+connect('customer');
+connect('staff');
+</script>
+</body>
+</html>
