@@ -38,40 +38,55 @@ def test_check_quality(data, fps, size, reason, warnings):
     assert got.startswith(reason) and bool(got) == bool(reason) and len(notes) == warnings
 
 
-def test_import_skips_done_and_reports_bad(tmp_path):
+def make_videos(tmp_path, *names):
     folder = tmp_path / "incoming"
-    folder.mkdir()
-    for name in ("P01_통장_01.mp4", "P01_통장_02.mov", "P01_없는말_01.mp4", "메모.txt"):
+    folder.mkdir(exist_ok=True)
+    for name in names:
         (folder / name).write_bytes(b"")
-    store = TeamStore(tmp_path / "team")
+    return folder, TeamStore(tmp_path / "team")
 
-    def reader(path, model):
-        return raw(), 30.0, (1920, 1080)
 
-    def run():
-        return import_videos(folder, store, {"통장"}, reader=reader, log=lambda s: None)
+def fake_reader(checks, flips=None):
+    """checks: 확인 영상 이름 -> 움직이는 손목 번호. flips에 단어 영상의 flip 값을 적는다."""
+    def reader(path, model, flip=False):
+        if flips is not None and path.name not in checks:
+            flips[path.name] = flip
+        return raw(moving=checks.get(path.name, 16)), 30.0, (1920, 1080)
+    return reader
 
-    saved, skipped, failed = run()
+
+def run(folder, store, reader, logs=None):
+    return import_videos(folder, store, {"통장"}, reader=reader,
+                         log=(logs.append if logs is not None else lambda s: None))
+
+
+def test_import_skips_done_and_reports_bad(tmp_path):
+    folder, store = make_videos(tmp_path, "P01_확인_01.mp4", "P01_통장_01.mp4",
+                                "P01_통장_02.mov", "P01_없는말_01.mp4", "메모.txt")
+    reader = fake_reader({"P01_확인_01.mp4": 16})
+    saved, skipped, failed = run(folder, store, reader)
     assert (saved, skipped, len(failed)) == (2, 0, 1)
     assert [r["rep"] for r in store.rows()] == ["1", "2"]
-    assert run()[:2] == (0, 2)
+    assert run(folder, store, reader)[:2] == (0, 2)
     store.delete(store.rows()[0]["sample_id"])
-    assert run()[:2] == (1, 1)
+    (folder / "P01_확인_01.mp4").unlink()   # 확인 결과는 mirror.csv에 남는다
+    assert run(folder, store, reader)[:2] == (1, 1)
 
 
-def test_check_video_blocks_flipped_person(tmp_path):
-    folder = tmp_path / "incoming"
-    folder.mkdir()
-    for name in ("P01_통장_01.mp4", "P01_확인_01.mp4", "P02_통장_01.mp4", "P02_확인_01.mp4"):
-        (folder / name).write_bytes(b"")
-    store = TeamStore(tmp_path / "team")
+def test_mirrored_person_is_flipped_back(tmp_path):
+    folder, store = make_videos(tmp_path, "P01_통장_01.mp4", "P01_확인_01.mp4",
+                                "P02_통장_01.mp4", "P02_확인_01.mp4", "P03_통장_01.mp4")
+    flips, logs = {}, []
+    reader = fake_reader({"P01_확인_01.mp4": 16, "P02_확인_01.mp4": 15}, flips)
+    saved, _, failed = run(folder, store, reader, logs)
+    assert saved == 2 and flips == {"P01_통장_01.mp4": False, "P02_통장_01.mp4": True}
+    assert [n for n, _ in failed] == ["P03_통장_01.mp4"]
+    assert any("되돌려" in line for line in logs)
 
-    def reader(path, model):
-        flipped = path.name == "P02_확인_01.mp4"
-        return raw(moving=15 if flipped else 16), 30.0, (1920, 1080)
 
-    logs = []
-    saved, _, failed = import_videos(folder, store, {"통장"}, reader=reader, log=logs.append)
-    assert saved == 1 and [r["person_id"] for r in store.rows()] == ["P01"]
-    assert sorted(n for n, _ in failed) == ["P02_통장_01.mp4", "P02_확인_01.mp4"]
-    assert any("좌우 정상" in line for line in logs)
+def test_conflicting_checks_block_person(tmp_path):
+    folder, store = make_videos(tmp_path, "P01_통장_01.mp4", "P01_확인_01.mp4",
+                                "P01_확인_02.mp4")
+    saved, _, failed = run(folder, store,
+                           fake_reader({"P01_확인_01.mp4": 16, "P01_확인_02.mp4": 15}))
+    assert saved == 0 and sorted(n for n, _ in failed) == ["P01", "P01_통장_01.mp4"]
