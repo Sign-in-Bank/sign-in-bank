@@ -6,6 +6,9 @@ AI Hub 수어 영상(datasetkey 103) 단어 키포인트 읽기 -> 공통 48관�
 - 신뢰도가 0인 점은 NaN. 좌표는 정규화하지 않은 픽셀 값 (1920x1080 기준).
 - 영상 전체를 저장하고, 라벨의 수어 구간은 meta.csv에 프레임 번호로 적는다.
   (구간 여유 margin을 나중에 바꿔도 다시 처리할 필요가 없게)
+- 대부분 30fps지만, 프레임 번호가 이어지는데 1초에 15장 미만이나 33장 초과인 샘플은
+  '프레임 수 / 영상 길이'를 fps로 쓴다 (npz의 fps, meta.csv의 label_fps).
+  이미 만든 결과는 python -m src.extract.fix_label_frames 로 고친다.
 
 필요: data/aihub/word_labels.csv, word_list.csv, label_issues.csv
       (python -m src.extract.aihub_labels 결과)
@@ -53,6 +56,10 @@ META = os.path.join(OUT_DIR, "meta.csv")
 
 FPS = 30.0
 FPS_OK = (27.0, 33.0)
+# 프레임 번호가 이어지는 샘플에서 '프레임 수 / 영상 길이'가 이 범위 밖이면
+# 그 값을 실제 fps로 본다 (손 움직임으로 확인, 2026-12-04: 10fps 샘플과 P11의 35fps 샘플)
+# 범위 안(15~33)은 30fps로 두는 쪽이 라벨과 더 잘 맞았다
+FPS_TRUST = (15.0, 33.0)
 SAVE_EVERY = 500  # 이만큼 처리할 때마다 표를 저장 (중간에 멈춰도 덜 잃게)
 
 # 예: 09/NIA_SL_WORD0001_REAL09_F   (가끔 REAL09_U_D 처럼 _U가 더 붙음)
@@ -61,7 +68,7 @@ FRAME_RE = re.compile(r"_(\d+)_keypoints\.json$")
 
 INDEX_FIELDS = ["sample_id", "source", "person_id", "word", "view", "n_frames", "path"]
 META_FIELDS = ["sample_id", "word_id", "word", "person_id", "view", "zip_file", "n_json",
-               "label_start_frame", "label_end_frame", "flags"]
+               "label_fps", "label_start_frame", "label_end_frame", "flags"]
 
 BODY_SLOTS = list(range(len(joints.OPENPOSE_BODY)))  # 공통 0~5
 
@@ -132,6 +139,28 @@ def points(values, n):
         arr = np.asarray(values, np.float32).reshape(-1, 3)[:n]
         out[: len(arr)] = arr
     return out
+
+
+def sample_fps(n_json, n_frames, duration):
+    """라벨 시간을 프레임으로 바꿀 때 쓸 fps.
+    번호가 띄엄띄엄(n_json < n_frames)이면 번호가 30fps 기준이라 30.
+    번호가 이어지면 '프레임 수 / 영상 길이'가 FPS_TRUST 밖일 때만 그 값을 쓴다."""
+    if duration <= 0 or n_json < n_frames:
+        return FPS
+    est = n_json / duration
+    if FPS_TRUST[0] <= est <= FPS_TRUST[1]:
+        return FPS
+    return est
+
+
+def label_frames(start, end, fps, n_frames):
+    """라벨의 시작·끝(초) -> 프레임 번호. 끝이 넘치면 마지막 프레임으로 자르고 end_over 여부도 돌려준다"""
+    s = int(round(start * fps))
+    e = int(round(end * fps))
+    over = e > n_frames - 1
+    s = min(max(s, 0), n_frames - 1)
+    e = min(max(e, s), n_frames - 1)
+    return s, e, over
 
 
 def to_common(person):
@@ -227,12 +256,10 @@ def process_zip(path, labels, names, issues, overwrite=False, limit=None):
             dur = float(lab["duration"] or 0)
             if dur > 0 and not (FPS_OK[0] <= len(frames) / dur <= FPS_OK[1]):
                 flags.append("fps_mismatch")
-            start_f = int(round(float(lab["start"]) * FPS))
-            end_f = int(round(float(lab["end"]) * FPS))
-            if end_f > T - 1:
+            fps = sample_fps(len(frames), T, dur)
+            start_f, end_f, over = label_frames(float(lab["start"]), float(lab["end"]), fps, T)
+            if over:
                 flags.append("end_over")
-            start_f = min(max(start_f, 0), T - 1)
-            end_f = min(max(end_f, start_f), T - 1)
             if (word_id, person_id) in issues:
                 flags.append("label_issue")
             if aliased:
@@ -244,7 +271,7 @@ def process_zip(path, labels, names, issues, overwrite=False, limit=None):
             for f in flags:
                 flag_counts[f] += 1
 
-            np.savez_compressed(npz_path, kp=kp, fps=np.float32(FPS))
+            np.savez_compressed(npz_path, kp=kp, fps=np.float32(fps))
             word = names.get(word_id, lab["name"])
             index_rows.append({
                 "sample_id": sample_id, "source": "aihub", "person_id": person_id,
@@ -254,7 +281,7 @@ def process_zip(path, labels, names, issues, overwrite=False, limit=None):
             meta_rows.append({
                 "sample_id": sample_id, "word_id": word_id, "word": word,
                 "person_id": person_id, "view": view, "zip_file": zip_name,
-                "n_json": len(frames), "label_start_frame": start_f,
+                "n_json": len(frames), "label_fps": round(fps, 3), "label_start_frame": start_f,
                 "label_end_frame": end_f, "flags": " ".join(flags),
             })
             stats["저장"] += 1
