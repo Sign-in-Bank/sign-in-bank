@@ -31,6 +31,8 @@ CANDIDATE_COLUMNS = ["word", "gloss", "match", "count", "signers", "files",
 SEGMENT_COLUMNS = ["sample_id", "person_id", "sentence_id", "domain", "gloss", "word",
                    "start_sec", "end_sec", "video_path"]
 NMS_COLUMNS = ["sentence_id", "has_Hs", "has_Ebu", "use", "confirmed"]
+PICK_COLUMNS = ["sample_id", "word", "gloss", "person_id", "source", "verdict"]
+PICKS_PATH = "data/corpus/segment_picks.csv"  # view_segments의 구간별 판정
 NEAR_DUPLICATE = 0.8   # 글자 3개 묶음의 겹침(Jaccard)이 이 이상이면 거의 같은 문장. 제안값
 HANDS = (("strong", "sign_gestures_strong"), ("weak", "sign_gestures_weak"))
 VERDICTS = ("같음", "다름", "애매")
@@ -201,35 +203,56 @@ def merge_gloss_map(old_rows, new_rows, judged):
 
 # ---------- segments ----------
 
-def build_segments(gloss_rows, map_rows, margin_sec):
-    """대응표에 있는 strong 글로스 구간 -> segments.csv의 행. 앞뒤에 margin_sec를 더한다.
-
-    sample_id의 번호는 문장 안 strong 글로스의 순서라, 대응표가 바뀌어도 같은 구간은
-    같은 이름을 갖는다. 끝 시간이 영상보다 길 수 있으므로 자를 때 영상 길이에 맞춰야 한다.
-    """
-    mapping = {r["gloss"]: r["word"] for r in map_rows}
+def numbered_segments(gloss_rows):
+    """strong 글로스 구간마다 (sample_id, 행). 번호는 문장 안 strong 글로스의 순서라,
+    대응표가 바뀌어도 같은 구간은 같은 이름을 갖는다."""
     by_sentence = defaultdict(list)
     for r in gloss_rows:
         if r["hand"] == "strong":
             by_sentence[r["sentence_id"]].append(r)
-    out = []
     for sentence_id in sorted(by_sentence):
         ordered = sorted(by_sentence[sentence_id],
                          key=lambda r: (float(r["start_sec"]), float(r["end_sec"]), r["gloss"]))
         for number, r in enumerate(ordered, 1):
-            if r["gloss"] not in mapping:
-                continue
-            start, end = float(r["start_sec"]), float(r["end_sec"])
-            if not 0 <= start < end:
-                raise ValueError(f"구간 시간이 올바르지 않음: {sentence_id} {start} {end}")
-            out.append({
-                "sample_id": f"corpus_{sentence_id}_{number:02d}",
-                "person_id": r["person_id"], "sentence_id": sentence_id,
-                "domain": r["domain"], "gloss": r["gloss"], "word": mapping[r["gloss"]],
-                "start_sec": round(max(0.0, start - margin_sec), 3),
-                "end_sec": round(end + margin_sec, 3),
-                "video_path": r["video_path"],
-            })
+            yield f"corpus_{sentence_id}_{number:02d}", r
+
+
+def build_segments(gloss_rows, map_rows, margin_sec, picks=()):
+    """대응표의 글로스 구간과 구간별로 '같음'인 구간 -> segments.csv의 행.
+
+    앞뒤에 margin_sec를 더한다. 끝 시간이 영상보다 길 수 있으므로 자를 때 영상 길이에
+    맞춰야 한다. picks는 view_segments의 판정 행이다.
+    """
+    mapping = {r["gloss"]: r["word"] for r in map_rows}
+    chosen = {}
+    for p in picks:
+        if p["verdict"] != "같음":
+            continue
+        if chosen.setdefault(p["sample_id"], p) is not p and chosen[p["sample_id"]]["word"] != p["word"]:
+            raise ValueError(f"한 구간이 두 단어에 같음: {p['sample_id']}")
+    out = []
+    for sample_id, r in numbered_segments(gloss_rows):
+        word = mapping.get(r["gloss"])
+        pick = chosen.get(sample_id)
+        if pick:
+            if pick["gloss"] != r["gloss"]:
+                raise ValueError(f"구간 판정의 글로스가 다름: {sample_id} {pick['gloss']} {r['gloss']}")
+            if word and word != pick["word"]:
+                raise ValueError(f"대응표와 구간 판정의 단어가 다름: {sample_id} {word} {pick['word']}")
+            word = pick["word"]
+        if not word:
+            continue
+        start, end = float(r["start_sec"]), float(r["end_sec"])
+        if not 0 <= start < end:
+            raise ValueError(f"구간 시간이 올바르지 않음: {r['sentence_id']} {start} {end}")
+        out.append({
+            "sample_id": sample_id,
+            "person_id": r["person_id"], "sentence_id": r["sentence_id"],
+            "domain": r["domain"], "gloss": r["gloss"], "word": word,
+            "start_sec": round(max(0.0, start - margin_sec), 3),
+            "end_sec": round(end + margin_sec, 3),
+            "video_path": r["video_path"],
+        })
     return out
 
 
@@ -339,12 +362,17 @@ def cmd_segments(args):
     if not map_rows:
         raise ValueError(f"대응표가 비어 있음: {args.map}")
     margin = load_config(args.config)["margin_sec"]
-    rows = build_segments(read_csv(args.glosses)[1], map_rows, margin)
+    picks = read_rows_if_exists(args.picks)
+    rows = build_segments(read_csv(args.glosses)[1], map_rows, margin, picks)
     if not rows:
         raise ValueError("대응표의 글로스가 glosses.csv에 없음")
     write_csv(args.out, SEGMENT_COLUMNS, rows)
     print(f"구간 {len(rows)}개, 문장 {len({r['sentence_id'] for r in rows})}개, "
           f"단어 {len({r['word'] for r in rows})}개 (여유 {margin}초) -> {args.out}")
+    wanted = {p["sample_id"] for p in picks if p["verdict"] == "같음"}
+    if wanted:
+        found = len(wanted & {r["sample_id"] for r in rows})
+        print(f"구간별 판정에서 '같음' {len(wanted)}개 중 {found}개를 넣음")
 
 
 def cmd_pairs(args):
@@ -422,6 +450,7 @@ def main(argv=None):
     p = sub.add_parser("segments", help="대응표의 글로스 -> segments.csv (strong만)")
     p.add_argument("--glosses", default="data/corpus/glosses.csv")
     p.add_argument("--map", default="assets/gloss_map.csv")
+    p.add_argument("--picks", default=PICKS_PATH, help="구간별 판정 (view_segments)")
     p.add_argument("--config", default=CONFIG_PATH)
     p.add_argument("--out", default="data/corpus/segments.csv")
     p.set_defaults(func=cmd_segments)
