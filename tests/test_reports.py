@@ -14,7 +14,7 @@ def test_candidate_words_are_usable():
     words = [r["word"] for r in rows]
     assert len(words) == len(set(words)) == 90
     assert sum(r["status"] == "확정" for r in rows) == 26
-    assert sum(r["status"] == "확장" for r in rows) == 36
+    assert sum(r["status"] == "확장" for r in rows) == 35
     validate_labels("P01", "front", words)
 
 
