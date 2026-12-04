@@ -10,8 +10,11 @@ from src.utils import read_csv, write_csv
 
 
 def test_candidate_words_are_usable():
-    words = [r["word"] for r in read_csv("assets/words_candidates.csv")[1]]
-    assert len(words) == len(set(words)) == 71
+    rows = read_csv("assets/words_candidates.csv")[1]
+    words = [r["word"] for r in rows]
+    assert len(words) == len(set(words)) == 90
+    assert sum(r["status"] == "확정" for r in rows) == 26
+    assert sum(r["status"] == "확장" for r in rows) == 35
     validate_labels("P01", "front", words)
 
 
