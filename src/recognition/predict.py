@@ -11,13 +11,17 @@ from src.recognition.calibrate import softmax
 from src.recognition.context import rerank
 
 
-def decide(top5, previous, calibration, bigram=None, cooc=None):
-    """확정 여부는 모델 1등 확률로, 맥락은 후보 순서에만 쓴다."""
+def decide(top5, previous, calibration, bigram=None, cooc=None, context_words=None):
+    """확정 여부는 모델 1등 확률로, 맥락은 나머지 후보 두 개를 고를 때만 쓴다.
+
+    context_words(함께 인식한 다른 단어들)를 주면 상담 데이터 표는 그 단어들을 모두 본다.
+    나중에 단어가 늘면 저장해 둔 top5로 이 함수를 다시 불러 후보를 새로 고를 수 있다.
+    """
     lam = calibration.get("lambda") or 0
-    used = bool(lam and previous and (bigram or cooc))
+    words = [previous] if context_words is None else context_words
+    used = bool(lam and ((bigram and previous) or (cooc and any(words))))
     candidates = rerank(top5, previous, lam if used else 0, bigram, cooc,
-                        calibration.get("mix") or 0,
-                        keep_top1=bool(calibration.get("keep_top1")))
+                        calibration.get("mix") or 0, others=context_words)
     best = top5[0]
     threshold = calibration.get("threshold")
     reject = calibration.get("reject_threshold")
@@ -31,11 +35,11 @@ def decide(top5, previous, calibration, bigram=None, cooc=None):
 
 
 def fake_predict(keypoints=None, prev_word=None, model_dir=None, bigram=None, cooc=None,
-                 status="candidates"):
+                 context_words=None, status="candidates"):
     """모델 없이 정해진 값. status를 바꿔 세 화면을 모두 시험한다. 단어와 숫자는 가짜.
 
     predict와 같은 인자를 받으므로 서버는 함수 이름만 바꾸면 된다.
-    keypoints, model_dir, bigram, cooc는 쓰지 않는다.
+    keypoints, model_dir, bigram, cooc, context_words는 쓰지 않는다.
     """
     probs = {"confirmed": [0.93, 0.03, 0.02, 0.01, 0.01],
              "candidates": [0.46, 0.31, 0.12, 0.06, 0.05],
@@ -66,7 +70,8 @@ def load_model(model_dir):
     return model, vocab, config["preprocess"], read("calibration.json")
 
 
-def predict(keypoints, prev_word=None, model_dir="models/current", bigram=None, cooc=None):
+def predict(keypoints, prev_word=None, model_dir="models/current", bigram=None, cooc=None,
+            context_words=None):
     """keypoints: 공통 관절 (T, 48, 2) 정규화 전. 정규화는 여기서 한다."""
     import torch
 
@@ -77,6 +82,6 @@ def predict(keypoints, prev_word=None, model_dir="models/current", bigram=None, 
         logits = model(torch.from_numpy(x.reshape(1, len(x), -1))).numpy()
     probs = softmax(logits, calibration["temperature"])[0]
     top5 = [{"word": vocab[i], "prob": float(probs[i])} for i in np.argsort(-probs)[:5]]
-    result = decide(top5, prev_word, calibration, bigram, cooc)
+    result = decide(top5, prev_word, calibration, bigram, cooc, context_words)
     return {**result, "model_version": Path(model_dir).name,
             "latency_ms": round((time.perf_counter() - start) * 1000)}
