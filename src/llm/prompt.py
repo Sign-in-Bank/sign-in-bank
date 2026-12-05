@@ -14,7 +14,7 @@ def clean_gloss(gloss):
     return re.sub(r"\d+$", "", gloss) or gloss
 
 
-def load_pairs(use, n, path="data/corpus/pairs.jsonl", seed=42):
+def load_pairs(use, n, path="data/corpus/pairs_ALL.jsonl", seed=42):
     """use가 같은 짝 중 단어 2~6개짜리를 n개 고른다. [(단어 목록, 한국어 문장)]"""
     with open(path, encoding="utf-8") as f:
         rows = [json.loads(line) for line in f]
