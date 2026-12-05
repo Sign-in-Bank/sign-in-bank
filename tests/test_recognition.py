@@ -55,7 +55,7 @@ def test_context_changes_order_but_not_confirmation():
     top5 = [{"word": w, "prob": p} for w, p in zip("abcde", [.9, .05, .03, .01, .01])]
     bigram = {"prob": {"z": {"a": .01, "b": .9, "c": .03, "d": .03, "e": .03}}}
     result = decide(top5, "z", {"threshold": 0.8, "lambda": 2.0, "mix": 0}, bigram)
-    assert result["candidates"][0]["word"] == "b"  # 순서는 맥락이 바꿀 수 있음
+    assert [c["word"] for c in result["candidates"]][:2] == ["a", "b"]  # 첫 칸은 모델 1등
     assert result["status"] == "confirmed" and result["word"] == "a"  # 확정은 모델 확률로
 
 
@@ -78,7 +78,9 @@ def test_threshold_respects_error_limit():
 def test_context_only_changes_order_when_used():
     top = [{"word": "a", "prob": .5}, {"word": "b", "prob": .4}]
     bigram = {"prob": {"z": {"a": .1, "b": .9}}}
-    assert [c["word"] for c in rerank(top, "z", 1.0, bigram)] == ["b", "a"]
+    boosted = rerank(top, "z", 1.0, bigram)
+    assert [c["word"] for c in boosted] == ["a", "b"]
+    assert boosted[1]["score"] > boosted[0]["score"]  # 점수가 앞서도 첫 칸은 모델 1등
     for previous, lam in ((None, 1.0), ("z", 0.0), ("모르는 단어", 1.0)):
         result = rerank(top, previous, lam, bigram)
         assert [c["word"] for c in result] == ["a", "b"]
@@ -357,16 +359,19 @@ def test_probs_of_untrained_classes_are_zero():
     assert probs.tolist() == [[0.25, 0, 0.75, 0]] * 2
 
 
-def test_keep_top1_puts_model_best_back_in_last_place():
+def test_first_candidate_is_model_best_and_other_words_choose_the_rest():
     top5 = [{"word": w, "prob": p} for w, p in zip("abcde", [.4, .2, .15, .15, .1])]
-    bigram = {"prob": {"z": {"a": .001, "b": .4, "c": .3, "d": .298, "e": .001}}}
-    assert [c["word"] for c in rerank(top5, "z", 2.0, bigram)] == ["b", "c", "d"]
-    kept = rerank(top5, "z", 2.0, bigram, keep_top1=True)
-    assert [c["word"] for c in kept] == ["b", "c", "a"]
-    calibration = {"threshold": None, "lambda": 2.0, "mix": 0, "keep_top1": True}
-    assert decide(top5, "z", calibration, bigram)["candidates"] == kept
-    # 이미 들어 있으면 그대로
-    assert rerank(top5, None, 2.0, bigram, keep_top1=True) == rerank(top5, None, 2.0, bigram)
+    count = {"x": {"d": 50, "e": 40}, "y": {"d": 50, "e": 40, "b": 1}}
+    cooc = {"vocab": list("abcdexy"), "count": count}
+    assert [c["word"] for c in rerank(top5, None, 1.0, cooc=cooc)] == ["a", "b", "c"]
+    # 앞 단어가 없어도 함께 인식한 다른 단어로 나머지 두 칸을 고름
+    chosen = rerank(top5, None, 1.0, cooc=cooc, others=["x", None, "y", "모르는 단어"])
+    assert [c["word"] for c in chosen] == ["a", "d", "e"]
+    calibration = {"threshold": None, "lambda": 1.0, "mix": 1}
+    result = decide(top5, None, calibration, cooc=cooc, context_words=["x", "y"])
+    assert result["context_used"] and result["candidates"] == rerank(
+        top5, None, 1.0, cooc=cooc, mix=1, others=["x", "y"])
+    assert not decide(top5, "x", calibration, cooc=cooc, context_words=[])["context_used"]
 
 
 def test_reliability_and_confusion():
@@ -377,11 +382,12 @@ def test_reliability_and_confusion():
     assert [n for _, _, n in points] == [1, 2] and points[1][1] == 0.5
 
 
-def test_context_pairs_skip_first_word_and_need_samples():
+def test_context_pairs_use_every_word_and_need_samples():
     y = np.array([0, 0, 1])
-    pairs = context_eval.attach_samples([["x", "a", "b"]], ["a", "b"], y, 0)
-    assert [(prev, int(y[i])) for prev, i in pairs] == [("x", 0), ("a", 1)]
-    assert pairs == context_eval.attach_samples([["x", "a", "b"]], ["a", "b"], y, 0)
+    pairs = context_eval.attach_samples([["a", "b"], ["a"]], ["a", "b"], y, 0)
+    assert [(prev, others, int(y[i])) for prev, others, i in pairs] == [
+        (None, ["b"], 0), ("a", ["a"], 1)]
+    assert pairs == context_eval.attach_samples([["a", "b"], ["a"]], ["a", "b"], y, 0)
     with pytest.raises(ValueError, match="없는"):
         context_eval.attach_samples([["a", "c"]], ["a", "b", "c"], y, 0)
 
@@ -418,7 +424,7 @@ def test_report_evaluate_reject_and_context_flow(tmp_path, monkeypatch):
                        "--cooc", "cooc.json"]
     context_eval.main(context + ["--use", "tune"])
     tune = read_csv("results/exp1_context_m_s42_tune.csv")[1]
-    assert len(tune) == 6 * 5 * 2 and {r["n"] for r in tune} == {"2"}
+    assert len(tune) == 6 * 5 * 2 and {r["n"] for r in tune} == {"3"}
 
     with pytest.raises(SystemExit):  # lambda, mix를 적기 전
         context_eval.main(context + ["--use", "eval"])
@@ -442,7 +448,7 @@ def test_report_evaluate_reject_and_context_flow(tmp_path, monkeypatch):
 
     context_eval.main(context + ["--use", "eval"])
     eval_rows = read_csv("results/exp1_context_m_s42_eval.csv")[1]
-    assert [r["lambda"] for r in eval_rows] == ["0", "0.5"] and eval_rows[0]["n"] == "1"
+    assert [r["lambda"] for r in eval_rows] == ["0", "0.5"] and eval_rows[0]["n"] == "2"
 
     outside = read_csv(index)[1][:5]
     write_csv("outside.csv", INDEX, [{**r, "word": "목록밖"} for r in outside])
