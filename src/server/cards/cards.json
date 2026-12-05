@@ -1,0 +1,18 @@
+[
+  {
+    "id": "decision_confirmation",
+    "kind": "decision",
+    "scenario": "카드 분실",
+    "question": "이 카드를 못 쓰게 멈춰 드릴까요?",
+    "options": [
+      {
+        "value": "yes",
+        "text": "네, 이 카드를 멈춰 주세요"
+      },
+      {
+        "value": "no",
+        "text": "아니요, 다시 고를게요"
+      }
+    ]
+  }
+]
