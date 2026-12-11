@@ -37,8 +37,14 @@ def softmax(logits):
 
 
 def fit(model, X, y, X_val, y_val, balance="none", use_augment=False, epochs=60,
-        lr=1e-3, batch=64, patience=10, freeze=0, device="cpu"):
-    """검증 macro-F1이 가장 좋았던 모델과 그 점수. freeze는 처음에 인코더를 고정할 에폭 수."""
+        lr=1e-3, batch=64, patience=10, freeze=0, device="cpu",
+        freeze_all=False, ckpt_path=None, resume=False):
+    """검증 macro-F1이 가장 좋았던 모델과 그 점수.
+
+    freeze: 처음에 인코더를 고정할 에폭 수. freeze_all이면 끝까지 고정(헤드만 학습).
+    ckpt_path: 에폭마다 이어서 할 수 있는 상태를 저장. resume이면 거기서 이어 간다.
+    이어할 때 난수 상태는 이어지지 않아 에폭 안의 섞는 순서는 처음부터 한 것과 다르다.
+    """
     model.to(device)
     counts = np.bincount(y, minlength=model.head.out_features)
     weight, sampler = None, None
@@ -54,13 +60,21 @@ def fit(model, X, y, X_val, y_val, balance="none", use_augment=False, epochs=60,
     loss_fn = nn.CrossEntropyLoss(weight=weight)
     optimizer = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=0.01)
     best, best_state, best_scores, wait = -1.0, None, None, 0
-    for epoch in range(epochs):
-        frozen = epoch < freeze
+    start = 0
+    if resume and ckpt_path and Path(ckpt_path).exists():
+        ck = torch.load(ckpt_path, map_location="cpu", weights_only=False)
+        model.load_state_dict(ck["model"])
+        optimizer.load_state_dict(ck["optimizer"])
+        best, best_state, best_scores = ck["best"], ck["best_state"], ck["best_scores"]
+        wait, start = ck["wait"], ck["epoch"]
+        print(f"{start}에폭까지 한 상태에서 이어서 시작")
+    for epoch in range(start, epochs):
+        frozen = freeze_all or epoch < freeze
         model.train()
         model.encoder.requires_grad_(not frozen)
         if frozen:
             model.encoder.eval()
-        if freeze and epoch == freeze:  # 전체를 풀 때는 작은 학습률
+        if freeze and not freeze_all and epoch == freeze:  # 전체를 풀 때는 작은 학습률
             for group in optimizer.param_groups:
                 group["lr"] = lr / 10
         total, seen = 0.0, 0
@@ -80,10 +94,16 @@ def fit(model, X, y, X_val, y_val, balance="none", use_augment=False, epochs=60,
         if scores["macro_f1"] > best:
             best, best_scores, wait = scores["macro_f1"], scores, 0
             best_state = copy.deepcopy(model.state_dict())
-        elif not frozen:
+        elif not frozen or freeze_all:
             wait += 1
-            if wait >= patience:
-                break
+        if ckpt_path:
+            tmp = f"{ckpt_path}.tmp"
+            torch.save({"model": model.state_dict(), "optimizer": optimizer.state_dict(),
+                        "best": best, "best_state": best_state, "best_scores": best_scores,
+                        "wait": wait, "epoch": epoch + 1}, tmp)
+            Path(tmp).replace(ckpt_path)
+        if wait >= patience:
+            break
     model.load_state_dict(best_state)
     return model, best_scores
 
@@ -103,6 +123,9 @@ def main(argv=None):
     parser.add_argument("--pretrained")
     parser.add_argument("--balance", choices=["none", "weight", "sampler"], default="none")
     parser.add_argument("--augment", action="store_true")
+    parser.add_argument("--freeze-encoder", action="store_true",
+                        help="사전학습 인코더를 끝까지 고정하고 헤드만 학습")
+    parser.add_argument("--resume", action="store_true", help="중간 저장에서 이어서 학습")
     parser.add_argument("--epochs", type=int, default=60)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--name", help="pretrain_으로 시작하면 checkpoints/에 저장")
@@ -121,21 +144,26 @@ def main(argv=None):
         raise SystemExit(f"학습 샘플이 없는 단어 {len(missing)}개: {missing[:10]}")
     print(f"단어 {len(vocab)}개, 학습 {len(y)}개, 검증 {len(y_val)}개")
 
+    if args.freeze_encoder and not args.pretrained:
+        raise SystemExit("--freeze-encoder는 --pretrained와 함께 써야 함")
+    condition = (f"{'pre' if args.pretrained else 'scratch'}_{args.balance}"
+                 f"{'_aug' if args.augment else ''}{'_frozen' if args.freeze_encoder else ''}")
+    base = args.name or f"{args.encoder}_{datetime.date.today():%Y%m%d}_{condition}"
+    pretraining = base.startswith("pretrain")
+    name = f"{base}_s{args.seed}"
+    out = Path("checkpoints" if pretraining else "models") / name
+    out.mkdir(parents=True, exist_ok=True)
+
     model = SignModel(args.encoder, len(vocab))
     if args.pretrained:
         load_encoder(model, args.pretrained)
     device = "cuda" if torch.cuda.is_available() else "cpu"
     model, scores = fit(model, X, y, X_val, y_val, balance=args.balance,
                         use_augment=args.augment, epochs=args.epochs,
-                        freeze=5 if args.pretrained else 0, device=device)
-
-    condition = (f"{'pre' if args.pretrained else 'scratch'}_{args.balance}"
-                 f"{'_aug' if args.augment else ''}")
-    base = args.name or f"{args.encoder}_{datetime.date.today():%Y%m%d}_{condition}"
-    pretraining = base.startswith("pretrain")
-    name = f"{base}_s{args.seed}"
-    out = Path("checkpoints" if pretraining else "models") / name
-    out.mkdir(parents=True, exist_ok=True)
+                        freeze=5 if args.pretrained else 0, device=device,
+                        freeze_all=args.freeze_encoder,
+                        ckpt_path=str(out / "resume.pt"), resume=args.resume)
+    (out / "resume.pt").unlink(missing_ok=True)  # 끝까지 했으니 중간 저장은 지움
     torch.save({k: v.cpu() for k, v in model.state_dict().items()}, out / "model.pt")
     (out / "vocab.json").write_text(json.dumps(vocab, ensure_ascii=False), encoding="utf-8")
     config = {**vars(args), "preprocess": load_config()}
