@@ -13,7 +13,7 @@ from src.recognition.calibrate import softmax  # noqa: E402
 from src.recognition.metrics import per_class  # noqa: E402
 from src.utils import write_csv  # noqa: E402
 
-plt.rcParams["font.family"] = "Malgun Gothic"  # 윈도우 한글 글꼴
+plt.rcParams["font.family"] = ["Malgun Gothic", "NanumGothic", "DejaVu Sans"]  # 윈도우, 리눅스(Colab), 그 밖
 plt.rcParams["axes.unicode_minus"] = False
 
 
