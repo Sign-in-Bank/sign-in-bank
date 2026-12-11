@@ -188,3 +188,10 @@ def test_resume_continues_from_saved_epoch(tmp_path, capsys):
     fit(SignModel("gru", 3), X, y, X, y, epochs=4, ckpt_path=ckpt, resume=True)
     out = capsys.readouterr().out
     assert "2에폭까지" in out and "epoch 3:" in out and "epoch 1:" not in out
+
+
+def test_cache_path_ignores_split_settings(tmp_path):
+    base = {**CONFIG, "split": {"counts": {}}}
+    changed = {**CONFIG, "split": {"counts": {"aihub": {"val": 3, "test": 4}}}}
+    assert data.cache_path(base, str(tmp_path)) == data.cache_path(changed, str(tmp_path))
+    assert data.cache_path(base, str(tmp_path)) != data.cache_path({**base, "seq_len": 16}, str(tmp_path))

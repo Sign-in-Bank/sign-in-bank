@@ -10,7 +10,7 @@ split:
   seed: 42
   ratio: [0.70, 0.15, 0.15]   # 학습, 검증, 시험 (사람 수 기준)
   sources: [corpus, aihub]    # 분할에 넣을 출처. 팀 촬영을 넣을지는 아직 정하지 않음
-  counts: {}                  # 출처별 검증/시험 인원을 직접 지정. 예: {aihub: {val: 3, test: 4}}
+  counts: {aihub: {val: 3, test: 4}}   # 12/11 확정: AI Hub 학습 11, 검증 3, 시험 4명
   trials: 500                 # 단어마다 검증·시험 사람이 있도록 몇 가지 나누기를 비교할지
 
 check:

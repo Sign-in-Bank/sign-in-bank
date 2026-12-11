@@ -122,9 +122,17 @@ def loader_params(config):
             "margin_sec": config["margin_sec"]}
 
 
-def open_cache(config, cache_dir=None):
+CACHE_CONFIG_KEYS = ("seq_len", "margin_sec", "normalize")  # 읽기에 쓰는 설정만 캐시 이름에 반영
+
+
+def cache_path(config, cache_dir=None):
     cache_dir = cache_dir or os.environ.get("SIGNBANK_CACHE_DIR", CACHE_DIR)
-    return SampleCache(os.path.join(cache_dir, f"loader_{cache_key(config, loader_params(config))}.npz"))
+    used = {k: config[k] for k in CACHE_CONFIG_KEYS}
+    return os.path.join(cache_dir, f"loader_{cache_key(used, loader_params(config))}.npz")
+
+
+def open_cache(config, cache_dir=None):
+    return SampleCache(cache_path(config, cache_dir))
 
 
 def fetch(row, config, tables, cache=None):
