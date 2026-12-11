@@ -121,16 +121,18 @@ def test_load_dataset_filters_split_word_and_source(tmp_path, capsys):
     index = make_data(tmp_path, [
         ("c1", "corpus", "p1", "나", True), ("c2", "corpus", "p1", "가", True),
         ("c3", "corpus", "p1", "빼는단어", True), ("c4", "corpus", "p2", "가", True),
-        ("c5", "corpus", "p1", "가", False), ("a1", "aihub", "p1", "가", True)])
+        ("c5", "corpus", "p1", "가", False), ("a1", "extra", "p1", "가", True)])
     split = write_split(tmp_path, {("corpus", "p1"): "train", ("corpus", "p2"): "val",
-                                   ("aihub", "p1"): "train"})
-    X, y = load_dataset("train", ["가", "나"], index, split, sources=["corpus"])
+                                   ("extra", "p1"): "train"})
+    X, y = load_dataset("train", ["가", "나"], index, split, sources=["corpus"],
+                        cache_dir=tmp_path / "cache")
     assert X.shape == (2, 32, 96) and X.dtype == np.float32 and np.isfinite(X).all()
     assert list(y) == [1, 0]  # 단어 목록 안의 번호
-    assert "뺀 샘플: 1개" in capsys.readouterr().out  # 어깨가 안 보이는 c5
-    assert len(load_dataset("train", ["가", "나"], index, split)[1]) == 3  # a1까지
+    assert "no_shoulders': 1" in capsys.readouterr().out  # 어깨가 안 보이는 c5
+    assert len(load_dataset("train", ["가", "나"], index, split,
+                            cache_dir=tmp_path / "cache")[1]) == 3  # a1까지
     with pytest.raises(ValueError):
-        load_dataset("train_all", ["가"], index, split)
+        load_dataset("train_all", ["가"], index, split, cache_dir=None)
 
 
 def test_read_words_rejects_duplicates(tmp_path):
@@ -330,7 +332,7 @@ def test_baseline_trains_saves_and_reloads(tmp_path, monkeypatch, kind):
     assert scores["top1_acc"] > 0.9
     importance = read_csv(f"results/feature_importance_{folder.name}.csv")[1]
     assert len(importance) == 40 and importance[0]["feature"].startswith("left_")
-    X, y = load_dataset("val", words, index, split)
+    X, y = load_dataset("val", words, index, split, cache_dir=None)
     model = joblib.load(folder / "model.joblib")
     probs = baseline.full_probs(model, feature_matrix(X)[0], len(words))
     with np.load(folder / "val_outputs.npz") as saved:
