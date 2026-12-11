@@ -26,10 +26,12 @@ def merge_rows(tables):
     return columns, rows
 
 
-def pretrain_words(rows, assignment):
-    """AI Hub에서 학습과 검증 사람의 샘플이 모두 있는 단어."""
+def pretrain_words(rows, assignment, excluded=frozenset()):
+    """AI Hub에서 학습과 검증 사람의 샘플이 모두 있는 단어. excluded는 읽을 때 제외되는 sample_id."""
     found = {"train": set(), "val": set()}
     for row in rows:
+        if row.get("sample_id") in excluded:
+            continue
         split = assignment.get((row["source"], row["person_id"]))
         if row["source"] == "aihub" and split in found:
             found[split].add(row["word"])
@@ -46,6 +48,8 @@ def main(argv=None):
     words = sub.add_parser("pretrain-words")
     words.add_argument("--index", default="data/keypoints/index.csv")
     words.add_argument("--split-file", default="data/splits/split_v1.csv")
+    words.add_argument("--excluded", help="제외 목록 CSV(sample_id 열). "
+                       "python -m src.recognition.data warm 이 만듦. 없으면 제외 없이 고름")
     words.add_argument("--out", required=True)
     args = parser.parse_args(argv)
 
@@ -59,7 +63,9 @@ def main(argv=None):
         write_csv(args.out, columns, rows)
         print(f"{len(rows)}줄 -> {args.out}")
     else:
-        result = pretrain_words(read_csv(args.index)[1], read_split(args.split_file))
+        excluded = ({r["sample_id"] for r in read_csv(args.excluded)[1]}
+                    if args.excluded else frozenset())
+        result = pretrain_words(read_csv(args.index)[1], read_split(args.split_file), excluded)
         Path(args.out).write_text("\n".join(result) + "\n", encoding="utf-8")
         print(f"사전학습 단어 {len(result)}개 -> {args.out}")
 
