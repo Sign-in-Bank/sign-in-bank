@@ -38,6 +38,7 @@ def main(argv=None):
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--index", default="data/keypoints/index.csv")
     parser.add_argument("--split-file", default="data/splits/split_v1.csv")
+    parser.add_argument("--out", default="results/exp1_baseline.csv", help="점수를 쌓을 파일")
     args = parser.parse_args(argv)
 
     vocab = read_words(args.words)
@@ -66,7 +67,7 @@ def main(argv=None):
     importance = sorted(zip(names, model.feature_importances_), key=lambda x: -x[1])
     write_csv(f"results/feature_importance_{name}.csv", ["feature", "importance"],
               [{"feature": n, "importance": round(float(v), 5)} for n, v in importance])
-    append_results("results/exp1_baseline.csv", scores, exp="exp1", condition="baseline",
+    append_results(args.out, scores, exp="exp1", condition="baseline",
                    model=name, train_data="train", eval_split="val", n=len(y_val),
                    seed=args.seed)
     print(name, {k: round(v, 3) for k, v in scores.items()})
