@@ -1,5 +1,8 @@
 """v2 단어 목록 도구를 가짜 데이터로 시험한다. Kiwi와 실제 데이터는 쓰지 않는다."""
+import numpy as np
+
 from src.recognition.words_v2 import (
+    group_scores, v2_groups,
     LOAN_KEEP, LOAN_TERMS, TOTAL_ROW, exclusion_reason, macro_share, parse_learner_list,
     pick_consult, pick_daily, rename_index_rows, usable_words,
 )
@@ -87,3 +90,16 @@ def test_pick_consult_ties_are_ordered_by_questions_then_word():
     usable = {"나비", "가방", "다리"}
     picked, _ = pick_consult(rows, usable, set(), 5, 10, SHARDS, TOTALS)
     assert [x["word"] for x in picked] == ["다리", "가방", "나비"]
+
+
+def test_group_scores_split_by_word_group_and_match_all():
+    from src.recognition.metrics import evaluate
+
+    # 단어 4개(앞 2개는 금융, 뒤 2개는 새 단어). 샘플 6개
+    y = np.array([0, 0, 1, 2, 3, 3])
+    probs = np.eye(4)[[0, 1, 1, 2, 2, 3]] * 0.9 + 0.025   # 예측: 0, 1, 1, 2, 2, 3
+    out = group_scores(probs, y, v2_groups(4, n_old=2))
+    assert out["all"]["macro_f1"] == evaluate(probs, y)["macro_f1"]
+    assert out["all"]["n"] == 6 and out["finance61"]["n"] == 3 and out["new"]["n"] == 3
+    assert out["finance61"]["top1_acc"] == 2 / 3
+    assert out["new"]["words"] == 2 and out["finance61"]["words"] == 2

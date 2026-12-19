@@ -5,6 +5,7 @@
   candidates    AI Hub 단어(이름 기준)별 사람 수와 쓸 수 있는 샘플 수 표를 만든다
   pick          새 단어 후보(상담 몫 + 일상 몫)를 뽑아 초안 표를 만든다
   lookalike     새 단어 영상을 기존 모델에 넣어 어느 단어로 읽히는지 본다 (약한 참고 신호)
+  group-scores  저장된 검증 출력(val_outputs.npz)을 전체, 금융 61, 새 439 그룹으로 나눠 채점한다
   index         v2 단어 목록으로 AI Hub 좌표 목록의 단어 이름을 바꾼 새 목록을 만든다
 
 원본 좌표 목록(index.csv)과 분할 파일(split_v1.csv)은 바꾸지 않는다.
@@ -17,6 +18,8 @@ import json
 import re
 import zipfile
 from pathlib import Path, PurePosixPath
+
+import numpy as np
 
 from src.utils import read_csv, write_csv
 
@@ -120,7 +123,51 @@ def rename_index_rows(rows, meta_gloss, new_words, known_words):
     return out, changed
 
 
+def group_scores(probs, y, groups):
+    """그룹별 점수. groups는 {이름: 단어 번호 집합}.
+
+    top1, top3: 정답이 그 그룹에 속한 샘플만. macro_f1, mean_class_acc: 그 그룹 단어 가운데
+    검증에 정답이 있는 단어의 평균(단어별 F1은 검증 전체 예측으로 계산해 metrics.evaluate와 같음).
+    """
+    from src.recognition.metrics import per_class, topk_acc
+
+    per = per_class(probs, y)
+    out = {}
+    for name, members in groups.items():
+        mask = np.isin(y, sorted(members))
+        classes = [c for c in per if c in members]
+        out[name] = {
+            "n": int(mask.sum()), "words": len(classes),
+            "top1_acc": topk_acc(probs[mask], y[mask], 1),
+            "top3_acc": topk_acc(probs[mask], y[mask], 3),
+            "mean_class_acc": float(np.mean([per[c][0] for c in classes])),
+            "macro_f1": float(np.mean([per[c][1] for c in classes]))}
+    return out
+
+
+def v2_groups(n_words, n_old=61):
+    return {"all": set(range(n_words)), "finance61": set(range(n_old)),
+            "new": set(range(n_old, n_words))}
+
+
 # ---------------------------------------------------------------- 하위 명령
+
+def cmd_group_scores(args):
+    from src.recognition.calibrate import softmax
+
+    rows = []
+    for folder in args.model_dir:
+        data = np.load(Path(folder) / "val_outputs.npz")
+        probs = softmax(data["logits"])  # 온도 1: 순위(top-k, 정답 단어)는 온도와 무관
+        for name, sc in group_scores(probs, data["y"], v2_groups(probs.shape[1])).items():
+            rows.append({"model": Path(folder).name, "group": name, **{
+                k: (v if k in ("n", "words") else round(v, 4)) for k, v in sc.items()}})
+    columns = ["model", "group", "n", "words", "top1_acc", "top3_acc", "mean_class_acc", "macro_f1"]
+    for r in rows:
+        print(" ".join(str(r[c]) for c in columns))
+    if args.out:
+        write_csv(args.out, columns, rows)
+        print("->", args.out)
 
 def cmd_consult_freq(args):
     from kiwipiepy import Kiwi
@@ -329,6 +376,11 @@ def main(argv=None):
     p.add_argument("--split-file", default="data/splits/split_v1.csv")
     p.add_argument("--out", default="results/words_v2_confusion.csv")
     p.set_defaults(func=cmd_lookalike)
+
+    p = sub.add_parser("group-scores")
+    p.add_argument("--model-dir", nargs="+", required=True)
+    p.add_argument("--out")
+    p.set_defaults(func=cmd_group_scores)
 
     p = sub.add_parser("index")
     p.add_argument("--words", required=True, help="v2 단어 목록(예: assets/words_v2.txt)")
