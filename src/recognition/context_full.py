@@ -13,7 +13,7 @@ import numpy as np
 from src.extract.make_split import read_split
 from src.recognition.calibrate import softmax
 from src.recognition.context import rerank
-from src.recognition.data import select_rows
+from src.recognition.data import open_cache, select_rows
 from src.utils import read_csv
 
 CONFIGS = [(lam, ctx) for lam in (0, 0.1, 0.25, 0.5, 0.75, 1) for ctx in ("previous", "all")
@@ -30,6 +30,11 @@ def load_split_outputs(folder, split, index="data/keypoints/index.csv",
     with np.load(folder / name) as f:
         probs, y = softmax(f["logits"], cal["temperature"]), f["y"]
     rows = select_rows(read_csv(index)[1], read_split(split_file), split, vocab)
+    if len(rows) != len(y):
+        # 읽는 단계에서 빠진 샘플(flags 규칙 등)은 캐시에 'bad'로 남아 있다. 학습·평가와 같게 거른다.
+        config = json.loads((folder / "config.json").read_text(encoding="utf-8"))["preprocess"]
+        cache = open_cache(config)
+        rows = [r for r in rows if (cache.get(r["sample_id"]) or ("ok",))[0] == "ok"]
     if len(rows) != len(y):
         raise ValueError(f"행 수 불일치: index {len(rows)} 대 출력 {len(y)}")
     people = np.array([f"{r['source']}:{r['person_id']}" for r in rows])
