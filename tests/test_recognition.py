@@ -444,7 +444,7 @@ def test_report_evaluate_reject_and_context_flow(tmp_path, monkeypatch):
     with np.load(folder / "test_outputs.npz") as saved:
         assert len(saved["y"]) == 18
     rows = read_csv("results/test.csv")[1]
-    assert {r["condition"] for r in rows} == {"all", "person1"}
+    assert {r["condition"] for r in rows} == {"all", "source_fake", "fake_person1"}
     assert {r["eval_split"] for r in rows} == {"test"}
     assert all("p3" not in r.values() for r in rows)  # 원본 사람 번호는 남기지 않음
 
