@@ -33,9 +33,13 @@ def main(argv=None):
         rows = [r for r in rows if r["source"] in args.sources]
     rows = select_rows(rows, read_split(args.split_file), args.split, vocab)
     people = sorted({(r["source"], r["person_id"]) for r in rows})
+    sources = sorted({r["source"] for r in rows})
+    # 대표 점수는 all(출처를 합친 값). 출처별 점수는 낮을 때 AI Hub(OpenPose)와 말뭉치(MediaPipe) 중
+    # 어느 쪽 문제인지 보려는 것(12/11 결정). 사람은 번호만 남김
     groups = [("all", rows)] + [
-        (f"person{i + 1}", [r for r in rows if (r["source"], r["person_id"]) == p])
-        for i, p in enumerate(people)]  # 결과표에는 원본 사람 번호를 남기지 않음
+        (f"source_{src}", [r for r in rows if r["source"] == src]) for src in sources] + [
+        (f"{p[0]}_person{i + 1}", [r for r in rows if (r["source"], r["person_id"]) == p])
+        for i, p in enumerate(people)]
     for label, group in groups:
         X, y = load_arrays(group, vocab, config)
         logits = predict_logits(model, X, "cpu")
