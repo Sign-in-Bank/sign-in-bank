@@ -26,3 +26,12 @@ def test_sequence_bootstrap_shape_and_constant():
     inst = [(0, None, [], 0), (1, None, [], 1), (2, None, [], 2), (3, None, [], 3)]
     out = cf.sequence_bootstrap(h, inst, 4, [0, 0, 1, 1], n_boot=50)
     assert out.shape == (50, 2) and np.allclose(out, 1.0)
+
+
+def test_confused_pairs_uses_rate_and_count():
+    from src.recognition.confusion import confused_pairs
+    vocab = ["a", "b", "c"]
+    y = np.array([0] * 10 + [1] * 10)
+    pred = np.array([0] * 6 + [2] * 4 + [1] * 9 + [0])
+    rows = confused_pairs(pred, y, vocab, min_rate=0.05, min_count=3)
+    assert rows == [{"word": "a", "confused_with": "c"}]   # b->a는 1개뿐이라 제외
