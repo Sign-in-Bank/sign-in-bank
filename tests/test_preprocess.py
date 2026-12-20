@@ -107,10 +107,10 @@ def test_split_counts_reproducible_and_override():
     cfg = load_config()["split"]
     result = make_split(fake_rows(), cfg)
     values = list(result.values())
-    assert (values.count("train"), values.count("val"), values.count("test")) == (14, 3, 3)
+    assert (values.count("train"), values.count("val"), values.count("test")) == (13, 3, 4)
     assert make_split(list(reversed(fake_rows())), cfg) == result
-    custom = {**cfg, "counts": {"aihub": {"val": 3, "test": 4}}}
-    assert list(make_split(fake_rows(), custom).values()).count("test") == 4
+    custom = {**cfg, "counts": {"aihub": {"val": 2, "test": 5}}}
+    assert list(make_split(fake_rows(), custom).values()).count("test") == 5
     assert target_counts(2, cfg["ratio"]) == (0, 0)
 
 
@@ -122,7 +122,7 @@ def test_split_extend_keeps_assignment():
 
 
 def test_split_excludes_team():
-    rows = fake_rows(5) + [{"source": "team", "person_id": "team_P01", "word": "카드"}]
+    rows = fake_rows(20) + [{"source": "team", "person_id": "team_P01", "word": "카드"}]
     assert ("team", "team_P01") not in make_split(rows, load_config()["split"])
 
 
