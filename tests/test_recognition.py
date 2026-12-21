@@ -18,7 +18,7 @@ from src.recognition.context import rerank
 from src.recognition.data import load_dataset, read_words, select_rows
 from src.recognition.encoders import ENCODERS, SignModel
 from src.recognition.metrics import evaluate
-from src.recognition.predict import decide, fake_predict, predict
+from src.recognition.predict import decide, ensemble_probs, fake_predict, predict, predict_ensemble
 from src.recognition.results_io import COLUMNS, append_results
 from src.utils import read_csv, write_csv
 
@@ -461,3 +461,44 @@ def test_report_evaluate_reject_and_context_flow(tmp_path, monkeypatch):
     write_csv("mixed.csv", INDEX, outside)  # 목록 안의 단어가 섞임
     with pytest.raises(SystemExit):
         reject_eval.main(model + ["--index", "mixed.csv"])
+
+
+def test_ensemble_probs_matches_second_test_formula():
+    """두 번째 시험 코드(second_test_v2.py)와 같은 계산인지 손으로 맞춘다."""
+    rng = np.random.default_rng(0)
+    a, b = rng.normal(size=(4, 6)), rng.normal(size=(4, 6))
+    p = (calibrate.softmax(a, 1.0) + calibrate.softmax(b, 1.0)) / 2
+    want = calibrate.softmax(np.log(p + 1e-12), 1.25)
+    assert np.allclose(ensemble_probs([a, b], 1.25), want)
+    assert np.allclose(ensemble_probs([a, b], 1.25).sum(1), 1)
+
+
+def test_predict_ensemble_uses_recipe_values(tmp_path, monkeypatch):
+    """모델 폴더의 calibration 값이 아니라 recipe의 온도와 기준값을 쓴다."""
+    from pathlib import Path
+
+    import torch
+
+    from src.recognition import predict as pr
+
+    vocab = ["a", "b", "c"]
+
+    class Fixed(torch.nn.Module):
+        def __init__(self, logit):
+            super().__init__()
+            self.logit = torch.tensor([logit])
+
+        def forward(self, x):
+            return self.logit
+
+    members = {"m1": Fixed([4.0, 0.0, 0.0]), "m2": Fixed([2.0, 1.0, 0.0])}
+    monkeypatch.setattr(pr, "load_model", lambda d: (members[Path(d).name], vocab, {}, {"temperature": 9, "threshold": 0.0}))
+    monkeypatch.setattr(pr, "preprocess_with_config", lambda kp, cfg: np.zeros((3, 2), dtype=np.float32))
+    recipe = tmp_path / "ens.json"
+    recipe.write_text(json.dumps({"members": ["m1", "m2"], "temperature": 1.25, "threshold": 0.72,
+                                  "reject_threshold": 0.34, "lambda": 0.25, "mix": 1}), encoding="utf-8")
+    result = predict_ensemble(np.zeros((3, 48, 2)), recipe=recipe)
+    want = ensemble_probs([np.array([[4.0, 0, 0]]), np.array([[2.0, 1, 0]])], 1.25)[0]
+    assert result["top5"][0]["word"] == "a" and abs(result["top5"][0]["prob"] - want[0]) < 1e-6
+    assert result["status"] == ("confirmed" if want[0] >= 0.72 else "candidates")
+    assert set(result) == KEYS and result["model_version"] == "ens"
