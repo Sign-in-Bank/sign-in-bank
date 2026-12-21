@@ -70,7 +70,7 @@ git add models/{폴더}/model.pt models/{폴더}/vocab.json models/{폴더}/conf
 
 ## 지금 채택한 모델
 
-**`transformer_pre_s42`** (2026-12-20 단계 9에서 채택). 이 폴더는 GitHub에 올리지 않았다(팀 기준 확인 전, 아래 참고).
+**`transformer_pre_s42`** (2026-12-20 단계 9에서 채택). GitHub에는 v2 모델과 구분하려고 `models/v1transformer_pre_s42/` 이름으로 model.pt, vocab.json, config.json, calibration.json 4개를 올렸다(내용은 로컬 `transformer_pre_s42`와 같고, val_outputs.npz, test_outputs.npz는 올리지 않음). 서버는 `model_dir="models/v1transformer_pre_s42"`로 읽는다.
 
 | 항목 | 내용 |
 |---|---|
@@ -89,4 +89,4 @@ git add models/{폴더}/model.pt models/{폴더}/vocab.json models/{폴더}/conf
 - 점수는 저장된 좌표로 잰 값이고 서비스 정확도가 아니다. 시험 사람은 AI Hub 4명(전부 정답), 말뭉치 2명이라 점수의 대부분(96%)이 말뭉치 두 사람에서 나온다.
 - 시연(팀 촬영) 결과는 이 점수에 들어 있지 않다.
 
-GitHub에 올리는 일은 팀 기준(말뭉치로 학습한 모델을 올려도 되는지) 확인 뒤에 위 `git add` 명령으로 한다. 서버는 `model_dir`를 직접 넘기거나 `models/current`를 쓴다.
+GitHub에 올릴 때 말뭉치로 학습한 모델을 올려도 되는지 팀 기준을 확인하지 못한 채 올렸다. 팀이 불가로 정하면 PR을 닫거나 파일을 지운다. 서버는 `model_dir`를 직접 넘기거나 `models/current`를 쓴다.

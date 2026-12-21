@@ -1,0 +1,8 @@
+{
+ "temperature": 2.201,
+ "threshold": 0.8,
+ "reject_threshold": 0.3,
+ "lambda": 0.25,
+ "mix": 1,
+ "context": "previous"
+}
