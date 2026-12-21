@@ -1,0 +1,14 @@
+{
+  "note": "v2 두 번째 시험의 고정값. 시험 결과를 보기 전에 정해 커밋한다. 모든 값은 검증(val)과 목록 밖(AI Hub 검증 사람)으로만 골랐다. 이 파일은 시험 뒤에 바꾸지 않는다.",
+  "first_test": "기준 Transformer를 확정 0.8, 알 수 없는 단어 0.3으로 한 번 시험했다(test_eval_v2.ipynb). 이 파일의 기준 모델은 같은 모델에 규칙을 맞춰 다시 정한 확정 0.85를 쓰므로, 두 점수의 기준값이 다르다.",
+  "rule_for_thresholds": "확정: 확정 오류가 전체와 금융 둘 다 3% 이하인 가장 낮은 값. 알 수 없는 단어: 잘못 거르는 비율이 전체 2%, 금융 3% 이하인 가장 큰 값. 온도: 검증 NLL 최소(0.05 간격).",
+  "selection_rule": "시험 점수는 참고로만 쓴다. 후보 점수가 비슷하면(금융 macro-F1 차이 0.02 이하) 모델 수가 적은 쪽을 채택 후보로 하고, 최종 채택은 서영이 정한다. 시험을 보고 고른 경우에는 점수가 낙관적이라고 기록에 적는다.",
+  "test": {"split": "test", "index": "data/keypoints/index_v2.csv", "outside_sample": "AI Hub 시험 사람, 목록에 없는 단어에서 seed 42로 2000개(첫 번째 시험과 같은 뽑기)", "sequences": ["assets/scenarios/sequences.csv(use=eval)", "data/context/sequences_consult_VL.csv"], "cooc": "data/context/cooc_v2.json"},
+  "candidates": [
+    {"name": "기준 Transformer", "members": ["v2transformer_pre_s42"], "temperature": 1.8, "confirm": 0.85, "reject": 0.30, "lambda": 0.25},
+    {"name": "시도 2 Transformer+GRU", "members": ["v2transformer_pre_s42", "v2gru_pre_s42"], "temperature": 1.25, "confirm": 0.72, "reject": 0.34, "lambda": 0.25},
+    {"name": "시도 5 세 구조 앙상블", "members": ["v2transformer_pre_s42", "v2gru_pre_s42", "v2cnn1d_pre_s42"], "temperature": 1.0, "confirm": 0.70, "reject": 0.33, "lambda": 0.25}
+  ],
+  "ensemble": "멤버의 softmax(온도 1) 확률을 평균한 뒤 로그를 취하고 온도로 나눠 softmax",
+  "model_sha256_prefix": {"v2transformer_pre_s42": "740085071a911538", "v2gru_pre_s42": "9f7955336c505fef", "v2cnn1d_pre_s42": "603a7c9a8ede877a"}
+}
