@@ -1,127 +1,108 @@
-"""Recognition, sentence generation, and card lookup for the demo."""
+"""인식 연결: 고객 패널의 좌표 -> 공통 형식 -> 인식 모델 v2 (predict_ensemble)
 
+app.py가 부르는 함수
+    warmup()                                   서버 시작 때 한 번. 모델·맥락 표를 미리 읽음
+    recognize(segment, prev_word, context_words) word_segment 하나 인식
+    rerank(top5, prev_word, context_words)       다른 칸이 바뀐 뒤 저장해 둔 top5로 후보만 다시 고름
+
+파일 위치 (환경 변수로 바꿀 수 있음, 둘 다 GitHub에 올리지 않음)
+    SIB_RECIPE   모델 묶음 설정. 기본 models/v2_ensemble.json  (팀 드라이브 09_모델)
+                 temperature, threshold, reject_threshold, lambda, mix가 이 파일에 있음
+    SIB_COOC     동시출현 표. 기본 data/context/cooc_v2.json   (팀 드라이브 08_맥락)
+                 없으면 맥락 없이 동작 (후보는 모델 확률 순)
+    SIB_BIGRAM   (선택) 앞 단어 표. 기본 없음
+    SIB_FAKE_PREDICT=1  모델 없이 fake_predict로 (GUI 좌표만 먼저 연결해 볼 때)
+
+정규화는 predict 안에서 하므로 여기서 하지 않는다 (src/recognition/README.md).
+"""
+import functools
 import json
+import os
 from pathlib import Path
-from time import perf_counter
+
+import numpy as np
 
 from src.extract.to_common import mediapipe_to_common
-from src.llm.generate import make_sentence
-from src.recognition.predict import fake_predict, predict
+from src.recognition import predict as rec
 
-CARDS_PATH = Path(__file__).with_name("cards") / "cards.json"
-RECOGNITION_STATUSES = ("confirmed", "candidates", "unknown")
-GENERATION_OUTCOMES = ("passed", "failed", "blocked")
-S1_WORDS = ("어제", "카드", "잃어버리다")
-S1_SENTENCE = "어제 카드를 잃어버렸어요."
+RECIPE = os.environ.get("SIB_RECIPE", "models/v2_ensemble.json")
+COOC_PATH = os.environ.get("SIB_COOC", os.path.join("data", "context", "cooc_v2.json"))
+BIGRAM_PATH = os.environ.get("SIB_BIGRAM")
+USE_FAKE = os.environ.get("SIB_FAKE_PREDICT") == "1"
 
+N_POINTS, N_DIMS = 75, 3  # MediaPipe 몸 33 + 왼손 21 + 오른손 21, (x, y, z)
+CALIBRATION_KEYS = ("threshold", "reject_threshold", "lambda", "mix")
 
-def recognize_word(status="confirmed", prev_word=None, *, demo_word=None):
-    """Return a demo word_result using the recognition module's result fields."""
-    if status not in RECOGNITION_STATUSES:
-        raise ValueError("Unsupported demo recognition status")
-    result = fake_predict(prev_word=prev_word, status=status)
-    if demo_word is not None:
-        if status != "confirmed" or not isinstance(demo_word, str) or not demo_word:
-            raise ValueError("A demo word must be a non-empty confirmed word")
-        # Swap labels so the confirmed word and both rankings stay consistent.
-        top_word = result["word"]
-        labels = {top_word: demo_word, demo_word: top_word}
-        result["word"] = demo_word
-        for ranking in ("candidates", "top5"):
-            for entry in result[ranking]:
-                entry["word"] = labels.get(entry["word"], entry["word"])
-    return {"type": "word_result", **result}
+_ctx = {"ready": False, "cooc": None, "bigram": None, "calibration": {}}
+
+# predict_ensemble은 부를 때마다 load_ensemble(recipe)을 부른다.
+# 모델을 매번 다시 읽지 않도록, 캐시가 없으면 같은 recipe는 한 번만 읽게 감싼다.
+if not hasattr(rec.load_ensemble, "cache_info"):
+    rec.load_ensemble = functools.lru_cache(maxsize=4)(rec.load_ensemble)
 
 
-def recognize(segment, prev_word):
-    """Handle demo buttons or convert a real MediaPipe segment for prediction."""
-    if "test" in segment and segment["frames"] == []:
-        result = recognize_word(segment["test"], prev_word, demo_word=segment.get("test_word"))
-        del result["type"]
-        return result
+def _read_json(path, what):
+    if not path:
+        return None
+    p = Path(path)
+    if not p.exists():
+        print(f"[handlers] {what} 파일이 없어요: {p}  (맥락 없이 동작)")
+        return None
+    with open(p, encoding="utf-8") as f:
+        return json.load(f)
 
-    # The converter's float32 coercion restores JSON null coordinates as NaN.
+
+def _load_context():
+    if _ctx["ready"]:
+        return
+    _ctx["cooc"] = _read_json(COOC_PATH, "동시출현 표(cooc)")
+    _ctx["bigram"] = _read_json(BIGRAM_PATH, "앞 단어 표(bigram)")
+    _ctx["ready"] = True
+
+
+def warmup():
+    """맥락 표와 모델을 미리 읽는다. 모델이 없으면 FileNotFoundError (app.py가 안내만 출력)"""
+    _load_context()
+    if USE_FAKE:
+        print("[handlers] SIB_FAKE_PREDICT=1: 모델 없이 fake_predict 사용")
+        return
+    spec, members, vocab = rec.load_ensemble(RECIPE)
+    _ctx["calibration"] = {k: spec.get(k) for k in CALIBRATION_KEYS}
+    print(f"[handlers] 모델 {len(members)}개, 단어 {len(vocab)}개, "
+          f"맥락 표 {'있음' if _ctx['cooc'] else '없음'}, 설정 {_ctx['calibration']}")
+
+
+def to_keypoints(segment):
+    """word_segment의 frames (T, 75, 3, 못 찾은 점은 null) -> 공통 좌표 (T, 48, 2) 픽셀"""
+    frames = segment.get("frames")
     try:
-        keypoints = mediapipe_to_common(segment["frames"], segment["width"], segment["height"])
-    except TypeError as exc:
-        raise ValueError("Invalid MediaPipe coordinates or frame dimensions") from exc
-    return predict(keypoints, prev_word=prev_word)
+        raw = np.array(frames, dtype=np.float32)  # null(None) -> NaN
+    except (TypeError, ValueError):
+        raise ValueError("frames의 모양이 고르지 않아요 (프레임마다 75점 x 3값이어야 함)")
+    if raw.ndim != 3 or raw.shape[1:] != (N_POINTS, N_DIMS) or len(raw) == 0:
+        raise ValueError(f"frames 모양이 (T, 75, 3)이 아니에요: {raw.shape}")
+    width, height = segment.get("width"), segment.get("height")
+    if not (isinstance(width, (int, float)) and isinstance(height, (int, float))
+            and width > 0 and height > 0):
+        raise ValueError(f"width, height가 올바르지 않아요: {width}, {height}")
+    return mediapipe_to_common(raw, width, height)
 
 
-def generate_demo_sentence(words, outcome="passed"):
-    """Preserve word positions (None marks unknown) through all demo outcomes."""
-    if outcome not in GENERATION_OUTCOMES:
-        raise ValueError("Unsupported demo generation outcome")
-
-    original_words = list(words)
-    confirmed_words = [word for word in original_words if word is not None]
-
-    def demo_call(_messages):
-        if outcome == "failed" or not confirmed_words:
-            raise RuntimeError("Demo generation failure")
-        sentence = " ".join(confirmed_words) + "."
-        if tuple(original_words) == S1_WORDS:
-            sentence = S1_SENTENCE
-        return json.dumps({"sentence": sentence}), None, None
-
-    start = perf_counter()
-    result = make_sentence(confirmed_words, call=demo_call)
-    if result["source"] == "failed":
-        guardrail = "not_run"
-    elif outcome == "blocked":
-        guardrail = "blocked"
-    else:
-        guardrail = "passed"
-
-    return {
-        "sentence": result["sentence"] if guardrail == "passed" else "",
-        "source": "demo" if result["source"] == "llm" else result["source"],
-        "gen_ms": round((perf_counter() - start) * 1000),
-        "guardrail": guardrail,
-        "status": result["source"] if guardrail == "not_run" else guardrail,
-        "words": original_words,
-        "unknown_indices": [index for index, word in enumerate(original_words) if word is None],
-    }
+def recognize(segment, prev_word=None, context_words=None):
+    """단어 한 구간 인식. 반환은 predict 결과 그대로 (src/recognition/README.md)
+    좌표 문제는 ValueError, 모델 파일이 없으면 FileNotFoundError를 그대로 올린다"""
+    _load_context()
+    keypoints = to_keypoints(segment)
+    if USE_FAKE:
+        return rec.fake_predict(keypoints, prev_word=prev_word)
+    return rec.predict_ensemble(keypoints, prev_word=prev_word, recipe=RECIPE,
+                                bigram=_ctx["bigram"], cooc=_ctx["cooc"],
+                                context_words=context_words)
 
 
-def summarize(words):
-    """Use the demo template and block summaries with unrecognized words."""
-    start = perf_counter()
-    if not words or any(word is None for word in words):
-        return {"guard": "blocked" if words else "fail", "sentence": None, "source": "none",
-                "gen_ms": round((perf_counter() - start) * 1000)}
-
-    result = generate_demo_sentence(words)
-    passed = result["guardrail"] == "passed"
-    return {"guard": "pass" if passed else "fail",
-            "sentence": result["sentence"] if passed else None,
-            "source": "template" if passed else "none", "gen_ms": result["gen_ms"]}
-
-
-def get_cards():
-    """Load the cards in the WebSocket message format."""
-    return json.loads(CARDS_PATH.read_text(encoding="utf-8"))
-
-
-class CardError(ValueError):
-    """A card lookup or answer validation error with a code for the server."""
-
-    def __init__(self, code, message):
-        super().__init__(message)
-        self.code = code
-
-
-def get_card(card_id):
-    """Look up a card by its stable ID."""
-    for card in get_cards():
-        if card["id"] == card_id:
-            return card
-    raise CardError("unknown_card", "카드를 찾을 수 없어요.")
-
-
-def validate_card_answer(card_id, choice_id):
-    """Return the selected choice for a valid card answer."""
-    for option in get_card(card_id)["options"]:
-        if option["value"] == choice_id:
-            return {"id": option["value"], "label": option["text"]}
-    raise CardError("unknown_choice", "카드에 있는 선택지를 골라 주세요.")
+def rerank(top5, prev_word=None, context_words=None):
+    """저장해 둔 top5로 후보 3개를 다시 고른다 (모델은 다시 안 돌림).
+    1번 후보는 그대로 모델 1등이고, 나머지 2개가 바뀐 맥락으로 다시 정해진다"""
+    _load_context()
+    return rec.decide(top5, prev_word, _ctx["calibration"], _ctx["bigram"], _ctx["cooc"],
+                      context_words)

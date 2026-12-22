@@ -197,3 +197,54 @@ def test_pick_from_unknown_candidates():
     assert s.words[1]["word"] == "돈" and s.words[1]["status"] == "picked"
     s.done()
     assert s.start_send() == ["카드", "돈"]
+
+
+# ---------- 맥락 (context_words, prev_word, 후보 다시 고르기) ----------
+
+def with_top5(result, *words):
+    return {**result, "top5": [{"word": w, "prob": 0.5 - 0.1 * i} for i, w in enumerate(words)]}
+
+
+def test_context_words_only_certain():
+    s = make("카드")                               # 확정
+    s.add_word(cands("통장", "돈"))                # 아직 안 고름 -> 제외
+    s.add_word(unrec())                           # 미인식 -> 제외
+    s.add_word(cands("어제", "오늘"))
+    s.pick(3, "어제")                              # 고객이 고름 -> 포함
+    assert s.context_words() == ["카드", "어제"]
+    assert s.context_words(edit_index=0) == ["어제"]   # 지금 다시 하는 칸은 뺌
+
+
+def test_prev_word_only_certain():
+    s = make("카드")
+    s.add_word(cands("통장", "돈"))
+    assert s.prev_word() is None                   # 바로 앞 칸이 아직 안 고른 후보
+    s.pick(1, "돈")
+    assert s.prev_word() == "돈"
+    assert s.prev_word(insert_index=1) == "카드"
+
+
+def test_context_empty_on_new_round():
+    s = make("카드")
+    s.done()
+    s.start_send()
+    s.finish_send(summary_pass())
+    assert s.context_words() == [] and s.prev_word() is None
+
+
+def test_rerank_inputs_and_apply():
+    s = Session()
+    s.add_word(with_top5(ok("카드"), "카드", "통장"))
+    s.add_word(with_top5(cands("잃어버리다", "멈추다"), "잃어버리다", "멈추다", "돈"))
+    s.add_word(ok("어제"))                         # top5 없는 칸은 다시 고르지 않음
+    inputs = {x["index"]: x for x in s.rerank_inputs()}
+    assert set(inputs) == {0, 1}
+    assert inputs[1]["prev_word"] == "카드"
+    assert inputs[1]["context_words"] == ["카드", "어제"]
+    assert inputs[0]["context_words"] == ["어제"]
+
+    s.pick(1, "멈추다")
+    s.apply_rerank(1, {"candidates": [{"word": "잃어버리다"}, {"word": "돈"}, {"word": "멈추다"}],
+                       "context_used": True})
+    assert s.words[1]["word"] == "멈추다" and s.words[1]["status"] == "picked"  # 고객 선택 유지
+    assert [c["word"] for c in s.words[1]["candidates"]] == ["잃어버리다", "돈", "멈추다"]

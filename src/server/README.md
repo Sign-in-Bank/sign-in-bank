@@ -25,8 +25,24 @@ uvicorn src.server.app:app --reload
 | `session.py` | 상담 한 건의 단계와 단어 목록 관리 (입출력 없음) | 서버 담당 |
 | `messages.md` | **메시지 약속** (형식을 바꿀 때 먼저 공유) | 서버 담당 |
 | `static/demo.html` | 임시 시연 페이지 (프론트 초안이 오면 교체) | 서버 담당 |
-| `handlers.py` | 인식·문장 정리·카드 함수 (아직 없음) | 팀원 |
+| `handlers.py` | 인식 연결 (좌표 변환 → `predict_ensemble`, 후보 다시 고르기). 문장 정리·카드는 아직 없음 | 인식 연결 담당 |
 | `cards/cards.json` | 카드 목록 (아직 없음) | 팀원 |
+
+## 인식 모델 연결 준비 (처음 한 번)
+
+1. 팀 드라이브 `09_모델`에서 `v2_ensemble.json`과 그 안에 적힌 모델 폴더들을 받아 `models/`에 둡니다
+2. 팀 드라이브 `08_맥락`에서 `cooc_v2.json`을 받아 `data/context/`에 둡니다
+3. 서버를 켜면 터미널에 `[handlers] 모델 N개, 단어 N개, 맥락 표 있음 …`이 나오면 준비 끝
+
+⚠️ `models/`는 `.gitignore`에 막혀 있지 않습니다. **모델 파일과 json은 커밋하지 마세요** (`git add .` 금지, `models/README.md`만).
+
+경로를 바꾸려면 PowerShell에서 서버를 켜기 전에:
+
+```powershell
+$env:SIB_RECIPE = "models/v2_ensemble.json"
+$env:SIB_COOC = "data/context/cooc_v2.json"
+$env:SIB_FAKE_PREDICT = "1"   # 모델 없이 GUI 좌표만 먼저 연결해 볼 때
+```
 
 ## 연결 구조
 
@@ -68,7 +84,7 @@ python -m pytest tests/test_session.py -q
 
 ## 아직 안 한 것
 
-- 실제 웹캠 좌표 → 실제 `predict` (팀원 `handlers.py`)
+- 실제 웹캠 좌표로 끝까지 시험 (GUI 완성 후)
 - 실제 LLM·가드레일 (팀원 `handlers.py`)
 - `staff_response`(직원 텍스트 응답), `term_open`(사전 용어): 회의 결정 후
 - 로그 `logs/server_{날짜}.jsonl`

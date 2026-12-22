@@ -20,7 +20,8 @@ from src.server.session import Session, SessionError
 
 try:
     from src.server import handlers
-except ImportError:
+except Exception as e:  # 모듈이 없거나, 읽다가 오류 (예: 레포의 인식 코드가 없음)
+    print(f"[app] handlers.py를 쓰지 못해서 가짜 함수로 동작해요: {type(e).__name__}: {e}")
     handlers = None
 
 try:  # 인식 담당의 가짜 함수 (src/recognition/README.md)
@@ -52,7 +53,7 @@ def _own_fake(status):
             "model_version": "fake-server", "latency_ms": 0}
 
 
-def fake_recognize(segment, prev_word):
+def fake_recognize(segment, prev_word=None, context_words=None):
     """웹캠 연결 전 테스트용. segment의 test(confirmed/candidates/unknown)로 결과를 고른다.
     test_word가 있으면 confirmed의 단어를 그 단어로 바꾼다 (시연 버튼 이름과 맞추려고)"""
     time.sleep(0.3)
@@ -94,7 +95,20 @@ def load_cards():
 
 
 recognize = getattr(handlers, "recognize", None) or fake_recognize
+rerank = getattr(handlers, "rerank", None)  # 없으면 후보를 다시 고르지 않음
 summarize = getattr(handlers, "summarize", None) or fake_summarize
+
+
+def rerank_all():
+    """다른 칸이 바뀌었을 때 저장해 둔 top5로 후보를 다시 고른다 (모델은 다시 안 돌림).
+    고객이 고른 단어와 상태는 바꾸지 않는다"""
+    if not rerank:
+        return
+    for x in session.rerank_inputs():
+        try:
+            session.apply_rerank(x["index"], rerank(x["top5"], x["prev_word"], x["context_words"]))
+        except Exception as e:
+            print(f"[app] {x['index']}번 칸 후보 다시 고르기 실패: {type(e).__name__}: {e}")
 
 
 # ---------- 서버 ----------
@@ -140,9 +154,12 @@ async def handle(role, msg):
         ins, edit = msg.get("insert_index"), msg.get("edit_index")
         session.check_segment(ins, edit)
         prev = session.prev_word(ins, edit)
+        context = session.context_words(ins, edit)
+        # 시연 페이지의 테스트 버튼("test")은 항상 가짜 인식으로
+        fn = fake_recognize if "test" in msg else recognize
         await send_to("customer", {"type": "status", "busy": True, "stage": "recognize"})
         try:
-            result = await run(recognize, msg, prev, timeout=RECOGNIZE_TIMEOUT)
+            result = await run(fn, msg, prev, context, timeout=RECOGNIZE_TIMEOUT)
         except FileNotFoundError:
             raise SessionError("model_missing", "인식 모델이 준비되지 않았어요. 직원에게 알려 주세요")
         except ValueError:
@@ -156,12 +173,15 @@ async def handle(role, msg):
             await send_to("customer", {"type": "status", "busy": False, "stage": "recognize"})
         index = session.add_word(result, ins, edit)
         await send_to("customer", {"type": "word_result", "index": index, **result})
+        rerank_all()
 
     elif kind == "word_pick":
         session.pick(msg.get("index"), msg.get("word"))
+        rerank_all()
 
     elif kind == "word_edit":
         session.edit(msg.get("op"), msg.get("index"), msg.get("word"))
+        rerank_all()
 
     elif kind == "done":
         await send_to("customer", session.done())
