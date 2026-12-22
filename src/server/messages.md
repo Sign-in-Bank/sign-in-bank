@@ -1,5 +1,6 @@
-# 서버 메시지 약속 (초안 v0.2)
+# 서버 메시지 약속 (초안 v0.3)
 
+> v0.3: 인식 모델 v2 (`predict_ensemble`, `context_words`, 후보 다시 고르기) 반영
 > v0.2: 인식 결과를 `src/recognition/README.md`의 `predict` 형식에 맞춤 (미인식 `unknown`, `prob`, `top5` 등)
 
 고객 패널, 직원 패널, 서버가 주고받는 메시지 형식입니다.
@@ -186,33 +187,67 @@ WAITING(대기) → INPUT(입력 중) → REVIEW(마지막 확인) → SENT(문�
 | `model_missing` | 모델 폴더나 파일이 없음 (`FileNotFoundError`) | false |
 | `unknown_card` | 없는 카드 | false |
 
-## handlers.py 함수 약속 (팀원 담당 파일)
+## handlers.py 함수 약속
 
-`app.py`는 `src/server/handlers.py`에 아래 함수가 있으면 그걸 쓰고, 없으면 `app.py` 안의 가짜 함수를 씁니다.
-그래서 handlers.py가 준비되는 대로 **프론트 메시지 형식은 그대로** 진짜 함수로 바뀝니다.
+`app.py`는 `src/server/handlers.py`의 함수를 쓰고, 파일이 없거나 읽다가 오류가 나면 가짜 함수를 씁니다.
+시연 페이지의 테스트 버튼(`"test"`가 있는 word_segment)은 항상 가짜 인식을 씁니다.
 
 ```python
-def recognize(segment: dict, prev_word: str | None) -> dict:
+def warmup() -> None:
+    """서버 시작 때 한 번. 맥락 표(cooc_v2.json)와 모델 묶음(v2_ensemble.json)을 미리 읽음"""
+
+def recognize(segment: dict, prev_word: str | None, context_words: list[str]) -> dict:
     """segment: word_segment 메시지 그대로 (frames, fps, width, height ...)
     할 일: frames의 null -> NaN, mediapipe_to_common(raw, width, height)로 (T, 48, 2),
-           predict(keypoints, prev_word=...) 호출 (정규화는 predict 안에서 하므로 여기서 안 함)
+           predict_ensemble(keypoints, prev_word, recipe, bigram, cooc, context_words) 호출
+           (정규화는 predict 안에서 하므로 여기서 안 함)
     반환: predict 결과 그대로 (src/recognition/README.md)
     오류: 좌표 문제는 ValueError, 모델 없음은 FileNotFoundError를 그대로 올림"""
 
-def warmup() -> None:
-    """(선택) 서버 시작 때 한 번 불림. 모델을 미리 읽어 첫 인식이 느리지 않게"""
+def rerank(top5: list[dict], prev_word: str | None, context_words: list[str]) -> dict:
+    """저장해 둔 top5로 decide를 다시 불러 후보만 새로 고름 (모델은 안 돌림)"""
 
-def summarize(words: list[str | None]) -> dict:
+def summarize(words: list[str | None]) -> dict:          # LLM 담당 (아직 없음)
     """words: 고객이 확인한 단어 (미인식은 None, 순서 보존)
     반환: {"guard": "pass"|"blocked"|"fail", "sentence": str | None,
            "source": "llm"|"template"|"none", "gen_ms": int}
     guard가 pass가 아니면 sentence는 None"""
 
-def get_cards() -> list[dict]:
+def get_cards() -> list[dict]:                          # 카드 담당 (아직 없음)
     """카드 목록 (cards.json 형식)"""
 ```
 
 - 서버는 이 함수들을 별도 스레드에서 부르고 시간 제한을 둡니다 (인식 10초, 문장 정리 35초).
-- 함수가 예외를 내거나 시간이 넘으면: 인식은 `error(recognize_failed)`, 문장 정리는 `guard: "error"`로 **원래 단어만** 직원에게 보냅니다.
-- `handlers.py`가 없으면 서버는 `src.recognition.predict.fake_predict(status=...)`를 씁니다.
-- 아직 정할 것: 임시 확정 기준값(`threshold`), `prev_word`에 "후보에서 고른 단어"도 넘길지 (지금은 넘김), 맥락 표(`bigram`, `cooc`)를 서버가 읽어 둘지
+- 함수가 예외를 내거나 시간이 넘으면: 인식은 `error(recognize_failed / model_missing)`, 문장 정리는 `guard: "error"`로 **원래 단어만** 직원에게 보냅니다.
+
+## 맥락 (인식 모델 v2)
+
+서버가 인식할 때 함께 넘기는 것:
+
+| 이름 | 무엇 | 서버가 만드는 방법 |
+|---|---|---|
+| `prev_word` | 바로 앞 칸의 단어 | 앞 칸이 `confirmed`나 `picked`일 때만. 아니면 `None` |
+| `context_words` | 다른 칸의 단어들 | `confirmed`, `picked`인 칸만 (아직 안 고른 `candidates`, `unknown`은 넣지 않음). 지금 다시 인식하는 칸은 뺌 |
+| `cooc` | 동시출현 표 | 서버 시작 때 `cooc_v2.json`을 읽어 둔 것 |
+| `lambda`, `mix`, 기준값 | 맥락 반영 강도 등 | 서버가 정하지 않음. `v2_ensemble.json`에 있고 `predict_ensemble`이 읽음 |
+
+후보 다시 고르기:
+- 서버는 칸마다 인식 결과의 `top5`를 저장합니다.
+- 고객이 단어를 새로 넣거나, 고르거나, 지우면 **다른 칸들의 후보를** `decide`로 다시 고르고 `state`로 보냅니다.
+- 후보 1번은 항상 모델 1등이라 바뀌지 않고, 2·3번만 바뀔 수 있습니다. **고객이 이미 고른 단어와 상태는 바꾸지 않습니다.**
+
+## 파일 위치 (GitHub에 올리지 않음)
+
+| 파일 | 기본 위치 | 받는 곳 | 바꾸려면 |
+|---|---|---|---|
+| 모델 묶음 설정과 모델들 | `models/v2_ensemble.json` (+ 그 안에 적힌 모델 폴더) | 팀 드라이브 `09_모델` | 환경 변수 `SIB_RECIPE` |
+| 동시출현 표 | `data/context/cooc_v2.json` | 팀 드라이브 `08_맥락` | 환경 변수 `SIB_COOC` |
+
+- `cooc_v2.json`이 없으면 맥락 없이 동작합니다 (후보는 모델 확률 순).
+- 모델 없이 GUI 좌표만 먼저 연결해 볼 때는 `SIB_FAKE_PREDICT=1`로 켜면 실제 좌표를 변환한 뒤 `fake_predict`를 부릅니다.
+
+## 아직 정할 것
+
+- 임시 확정 기준값(`threshold`), 미인식 기준값(`reject_threshold`) 실제 값 (`v2_ensemble.json`)
+- `bigram`(앞 단어 표)도 쓸지 (지금은 `cooc`만)
+- `model_version`, `latency_ms`를 화면에 보여 줄지 (지금은 그대로 전달만)

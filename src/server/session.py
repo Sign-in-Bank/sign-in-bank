@@ -33,6 +33,8 @@ class SessionError(Exception):
         return {"type": "error", "code": self.code, "message": self.message, "retry": self.retry}
 
 
+CERTAIN = ("confirmed", "picked")  # 맥락으로 쓸 수 있는 상태
+
 DEFAULT_OPTIONS = {
     "decision": [{"value": "yes", "text": "예"}, {"value": "no", "text": "아니요"}],
     "response": [{"value": "ok", "text": "알겠어요"}, {"value": "unclear", "text": "모르겠어요"}],
@@ -95,14 +97,46 @@ class Session:
         if insert_index is not None:
             self._check_index(insert_index, size, allow_end=True)
 
+    # ---------- 맥락 (src/recognition/README.md) ----------
+    # 확정됐거나 고객이 고른 단어만 맥락으로 쓴다. 아직 안 고른 후보·미인식은 넣지 않는다.
+
+    def _certain_word(self, i):
+        if 0 <= i < len(self.words):
+            w = self.words[i]
+            if w["status"] in CERTAIN and w["word"]:
+                return w["word"]
+        return None
+
+    def _others(self, skip=None):
+        return [w["word"] for i, w in enumerate(self.words)
+                if i != skip and w["status"] in CERTAIN and w["word"]]
+
     def prev_word(self, insert_index=None, edit_index=None):
-        """인식에 넘길 앞 단어 (없으면 None)"""
+        """인식에 넘길 바로 앞 단어. 앞 칸이 확정·선택된 단어가 아니면 None"""
         if self._starts_new_round():
             return None
         pos = edit_index if edit_index is not None else insert_index
         if pos is None:
             pos = len(self.words)
-        return self.words[pos - 1]["word"] if pos > 0 else None
+        return self._certain_word(pos - 1)
+
+    def context_words(self, insert_index=None, edit_index=None):
+        """인식에 넘길 다른 단어 목록 (지금 인식할 칸은 뺌)"""
+        if self._starts_new_round():
+            return []
+        return self._others(skip=edit_index)
+
+    def rerank_inputs(self):
+        """다른 칸이 바뀐 뒤 후보를 다시 고를 칸들. top5가 저장된 칸만"""
+        return [{"index": i, "top5": w["top5"], "prev_word": self._certain_word(i - 1),
+                 "context_words": self._others(skip=i)}
+                for i, w in enumerate(self.words) if w.get("top5")]
+
+    def apply_rerank(self, index, result):
+        """다시 고른 후보만 바꾼다. 단어와 상태(고객이 고른 것 포함)는 그대로 둔다"""
+        if 0 <= index < len(self.words) and result.get("candidates"):
+            self.words[index]["candidates"] = list(result["candidates"])
+            self.words[index]["context_used"] = bool(result.get("context_used"))
 
     def add_word(self, result, insert_index=None, edit_index=None):
         """인식 결과를 단어 목록에 넣고 들어간 칸 번호를 돌려준다"""
@@ -112,7 +146,9 @@ class Session:
             self.words = []
             self.pending_card = None
         item = {"word": result.get("word"), "status": result["status"],
-                "candidates": list(result.get("candidates") or [])}
+                "candidates": list(result.get("candidates") or []),
+                "top5": list(result.get("top5") or []),  # 나중에 후보를 다시 고를 때 씀
+                "context_used": bool(result.get("context_used"))}
         if edit_index is not None:
             self.words[edit_index] = item
             index = edit_index
