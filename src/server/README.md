@@ -25,7 +25,7 @@ uvicorn src.server.app:app --reload
 | `session.py` | 상담 한 건의 단계와 단어 목록 관리 (입출력 없음) | 서버 담당 |
 | `messages.md` | **메시지 약속** (형식을 바꿀 때 먼저 공유) | 서버 담당 |
 | `static/demo.html` | 임시 시연 페이지 (프론트 초안이 오면 교체) | 서버 담당 |
-| `handlers.py` | 인식 연결 (좌표 변환 → `predict_ensemble`, 후보 다시 고르기). 문장 정리·카드는 아직 없음 | 인식 연결 담당 |
+| `handlers.py` | 인식 연결 (좌표 변환 → `predict_ensemble`, 후보 다시 고르기), 실시간 자르기, LLM `summarize` 연결. 카드는 아직 없음 | 연결 담당 |
 | `cards/cards.json` | 카드 목록 (아직 없음) | 팀원 |
 
 ## 인식 모델 연결 준비 (처음 한 번)
@@ -33,6 +33,9 @@ uvicorn src.server.app:app --reload
 1. 팀 드라이브 `09_모델`에서 `v2_ensemble.json`과 그 안에 적힌 모델 폴더들을 받아 `models/`에 둡니다
 2. 팀 드라이브 `08_맥락`에서 `cooc_v2.json`을 받아 `data/context/`에 둡니다
 3. 서버를 켜면 터미널에 `[handlers] 모델 N개, 단어 N개, 맥락 표 있음 …`이 나오면 준비 끝
+
+4. LLM 문장 정리는 `src/llm/service.py`를 씁니다. `kiwipiepy`와 LLM 실행 환경이 필요해서, 없으면 터미널에
+   `[handlers] LLM을 쓰지 못해서 가짜 문장으로 동작해요`가 나오고 가짜 문장으로 돌아갑니다. (`pip install -r requirements.txt`)
 
 ⚠️ `models/`는 `.gitignore`에 막혀 있지 않습니다. **모델 파일과 json은 커밋하지 마세요** (`git add .` 금지, `models/README.md`만).
 
@@ -42,6 +45,7 @@ uvicorn src.server.app:app --reload
 $env:SIB_RECIPE = "models/v2_ensemble.json"
 $env:SIB_COOC = "data/context/cooc_v2.json"
 $env:SIB_FAKE_PREDICT = "1"   # 모델 없이 GUI 좌표만 먼저 연결해 볼 때
+$env:SIB_FAKE_LLM = "1"       # LLM 없이 가짜 문장으로
 ```
 
 ## 연결 구조
@@ -68,6 +72,7 @@ $env:SIB_FAKE_PREDICT = "1"   # 모델 없이 GUI 좌표만 먼저 연결해 볼
 | 못 알아보는 수어 (미인식) | 미인식 (`unknown`, 후보 3개는 채워져 있음) |
 | 보내기 (미인식 없음) | 검사 통과 + 임시 문장 |
 | 보내기 (미인식 있음) | 검사에서 막힘 → 직원에게 **원래 단어만** |
+| 가짜 웹캠으로 수어 2개 | 가짜 프레임을 1초에 20장 보냄 → 서버가 단어 2개로 잘라 인식 (실시간 자르기 시험) |
 
 ## 테스트
 
@@ -85,7 +90,7 @@ python -m pytest tests/test_session.py -q
 ## 아직 안 한 것
 
 - 실제 웹캠 좌표로 끝까지 시험 (GUI 완성 후)
-- 실제 LLM·가드레일 (팀원 `handlers.py`)
+- 실제 웹캠에서 실시간 자르기 시험 (GUI 완성 후, 기준값은 segment.py의 DEFAULTS가 임시값)
 - `staff_response`(직원 텍스트 응답), `term_open`(사전 용어): 회의 결정 후
 - 로그 `logs/server_{날짜}.jsonl`
 - 상담 여러 건 동시 진행 (지금은 시연용 한 건)

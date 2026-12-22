@@ -71,3 +71,39 @@ def test_rerank_keeps_model_top1():
     result = handlers.rerank(top5, prev_word="카드", context_words=["카드"])
     assert result["candidates"][0]["word"] == "잃어버리다"
     assert len(result["candidates"]) == 3
+
+
+# ---------- 실시간 자르기 ----------
+
+def fake_frame(raised):
+    """MediaPipe 75점 한 프레임. 손을 들면 손목과 손이 어깨 근처로 올라감"""
+    f = [[0.5, 0.95, 0.0] for _ in range(75)]
+    f[11], f[12] = [0.6, 0.4, 0.0], [0.4, 0.4, 0.0]
+    y = 0.3 if raised else 0.9
+    f[15], f[16] = [0.6, y, 0.0], [0.4, y, 0.0]
+    for i in range(33, 75):
+        f[i] = [0.6 if i < 54 else 0.4, y, 0.0]
+    return f
+
+
+def test_frame_to_common():
+    kp = handlers.frame_to_common(fake_frame(True), 1280, 720)
+    assert kp.shape == (48, 2)
+    with pytest.raises(ValueError):
+        handlers.frame_to_common([[0.1, 0.2, 0.3]] * 74, 1280, 720)
+
+
+def test_segmenter_finds_two_words():
+    seg = handlers.new_segmenter(20)
+    plan = [False] * 10 + [True] * 16 + [False] * 18 + [True] * 14 + [False] * 18
+    found = []
+    for up in plan:
+        found += seg.push(handlers.frame_to_common(fake_frame(up), 1280, 720))
+    found += seg.flush()
+    assert len(found) == 2
+    assert all(s.kp.shape[1:] == (48, 2) for s in found)
+
+
+def test_bad_fps():
+    with pytest.raises(ValueError):
+        handlers.new_segmenter(0)
