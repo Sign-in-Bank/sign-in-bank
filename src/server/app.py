@@ -36,7 +36,8 @@ SUMMARY_TIMEOUT = 35
 
 ROLES = ("customer", "staff")
 ALLOWED = {
-    "customer": {"word_segment", "word_pick", "word_edit", "done", "send", "card_answer", "handoff"},
+    "customer": {"word_segment", "word_pick", "word_edit", "done", "send", "card_answer", "handoff",
+                 "stream_start", "stream_frames", "stream_end"},
     "staff": {"card", "handoff"},
 }
 
@@ -95,7 +96,10 @@ def load_cards():
 
 
 recognize = getattr(handlers, "recognize", None) or fake_recognize
+recognize_keypoints = getattr(handlers, "recognize_keypoints", None)
 rerank = getattr(handlers, "rerank", None)  # 없으면 후보를 다시 고르지 않음
+# 실시간 자르기는 레포의 segment.py와 to_common.py가 필요하다 (handlers.py를 통해)
+STREAM_OK = all(getattr(handlers, n, None) for n in ("new_segmenter", "frame_to_common", "recognize_keypoints"))
 summarize = getattr(handlers, "summarize", None) or fake_summarize
 
 
@@ -116,6 +120,7 @@ def rerank_all():
 app = FastAPI(title="Sign-in Bank 시연 서버")
 session = Session()
 clients = {role: set() for role in ROLES}
+stream = None  # 실시간 자르기 중이면 {"seg", "width", "height", "fps", "ins", "edit", "motion"}
 
 
 async def send_to(role, message):
@@ -140,7 +145,51 @@ async def run(fn, *args, timeout):
     return await asyncio.wait_for(asyncio.to_thread(fn, *args), timeout)
 
 
+async def recognize_and_add(call, ins=None, edit=None, extra=None):
+    """인식 함수 call(prev_word, context_words)을 부르고 결과를 단어 칸에 넣는다.
+    word_segment와 실시간 자르기가 같이 쓴다"""
+    session.check_segment(ins, edit)
+    prev = session.prev_word(ins, edit)
+    context = session.context_words(ins, edit)
+    await send_to("customer", {"type": "status", "busy": True, "stage": "recognize"})
+    try:
+        result = await run(call, prev, context, timeout=RECOGNIZE_TIMEOUT)
+    except FileNotFoundError:
+        raise SessionError("model_missing", "인식 모델이 준비되지 않았어요. 직원에게 알려 주세요")
+    except ValueError:
+        # 좌표 모양이 틀렸거나 두 어깨가 보이는 프레임이 없음
+        raise SessionError("recognize_failed", "몸이 잘 보이지 않았어요. 어깨와 두 손이 화면에 들어오게 다시 해 주세요",
+                           retry=True)
+    except Exception as e:
+        raise SessionError("recognize_failed", f"인식에 실패했어요. 다시 해 주세요 ({type(e).__name__})",
+                           retry=True)
+    finally:
+        await send_to("customer", {"type": "status", "busy": False, "stage": "recognize"})
+    index = session.add_word(result, ins, edit)
+    await send_to("customer", {"type": "word_result", "index": index, **result, **(extra or {})})
+    rerank_all()
+
+
+async def recognize_segments(segments):
+    """실시간 자르기가 끝낸 구간들을 차례로 인식. 첫 구간만 정해 둔 칸(insert/edit)에, 나머지는 맨 뒤에"""
+    for seg in segments:
+        ins, edit = stream["ins"], stream["edit"]
+        stream["ins"] = stream["edit"] = None
+        await recognize_and_add(lambda p, c, kp=seg.kp: recognize_keypoints(kp, p, c), ins, edit,
+                                extra={"segment": {"first": seg.first, "last": seg.last,
+                                                   "frames": int(len(seg.kp))}})
+
+
+async def set_motion(value):
+    """손을 들어 단어를 하는 중인지 바뀔 때만 고객 패널에 알린다"""
+    if stream is not None and stream["motion"] != value:
+        stream["motion"] = value
+        await send_to("customer", {"type": "motion", "in_motion": value})
+
+
 async def handle(role, msg):
+    """메시지 하나 처리. 끝나면 state를 두 패널에 보낸다 (stream_frames는 바뀐 게 있을 때만)"""
+    global stream
     kind = msg.get("type")
     if kind not in ALLOWED["customer"] | ALLOWED["staff"]:
         raise SessionError("unknown_type", f"없는 메시지 종류예요: {kind}")
@@ -151,29 +200,53 @@ async def handle(role, msg):
         for key in ("frames", "fps", "width", "height"):
             if key not in msg:
                 raise SessionError("bad_input", f"word_segment에 {key}가 없어요")
-        ins, edit = msg.get("insert_index"), msg.get("edit_index")
-        session.check_segment(ins, edit)
-        prev = session.prev_word(ins, edit)
-        context = session.context_words(ins, edit)
         # 시연 페이지의 테스트 버튼("test")은 항상 가짜 인식으로
         fn = fake_recognize if "test" in msg else recognize
-        await send_to("customer", {"type": "status", "busy": True, "stage": "recognize"})
+        await recognize_and_add(lambda p, c: fn(msg, p, c),
+                                msg.get("insert_index"), msg.get("edit_index"))
+
+    elif kind == "stream_start":
+        if not STREAM_OK:
+            raise SessionError("stream_unavailable", "실시간 자르기를 쓸 수 없어요 (handlers.py나 segment.py를 읽지 못함)")
+        for key in ("fps", "width", "height"):
+            if key not in msg:
+                raise SessionError("bad_input", f"stream_start에 {key}가 없어요")
+        ins, edit = msg.get("insert_index"), msg.get("edit_index")
+        session.check_segment(ins, edit)
         try:
-            result = await run(fn, msg, prev, context, timeout=RECOGNIZE_TIMEOUT)
-        except FileNotFoundError:
-            raise SessionError("model_missing", "인식 모델이 준비되지 않았어요. 직원에게 알려 주세요")
-        except ValueError:
-            # 좌표 모양이 틀렸거나 두 어깨가 보이는 프레임이 없음
-            raise SessionError("recognize_failed", "몸이 잘 보이지 않았어요. 어깨와 두 손이 화면에 들어오게 다시 해 주세요",
-                               retry=True)
-        except Exception as e:
-            raise SessionError("recognize_failed", f"인식에 실패했어요. 다시 해 주세요 ({type(e).__name__})",
-                               retry=True)
+            seg = handlers.new_segmenter(msg["fps"])
+        except ValueError as e:
+            raise SessionError("bad_input", str(e))
+        stream = {"seg": seg, "width": msg["width"], "height": msg["height"], "fps": msg["fps"],
+                  "ins": ins, "edit": edit, "motion": False}
+
+    elif kind == "stream_frames":
+        if stream is None:
+            raise SessionError("bad_state", "stream_start를 먼저 보내 주세요")
+        frames = msg.get("frames")
+        if not isinstance(frames, list):
+            raise SessionError("bad_input", "frames가 목록이 아니에요")
+        done = []
+        for landmarks in frames:
+            try:
+                frame = handlers.frame_to_common(landmarks, stream["width"], stream["height"])
+            except ValueError as e:
+                raise SessionError("bad_input", str(e))
+            done += stream["seg"].push(frame)
+        await set_motion(stream["seg"].in_motion)
+        if not done:
+            return  # 아직 끝난 단어가 없음 (프레임마다 state를 보내지 않음)
+        await recognize_segments(done)
+
+    elif kind == "stream_end":
+        if stream is None:
+            raise SessionError("bad_state", "진행 중인 실시간 자르기가 없어요")
+        done = stream["seg"].flush()
+        await set_motion(False)
+        try:
+            await recognize_segments(done)
         finally:
-            await send_to("customer", {"type": "status", "busy": False, "stage": "recognize"})
-        index = session.add_word(result, ins, edit)
-        await send_to("customer", {"type": "word_result", "index": index, **result})
-        rerank_all()
+            stream = None
 
     elif kind == "word_pick":
         session.pick(msg.get("index"), msg.get("word"))
@@ -209,6 +282,7 @@ async def handle(role, msg):
         await send_to("staff", session.answer_card(msg.get("card_id"), msg.get("answer")))
 
     elif kind == "handoff":
+        stream = None
         await send_both(session.handoff(role))
 
     await send_both(session.snapshot())
@@ -233,8 +307,9 @@ async def index():
 @app.post("/reset")
 async def reset():
     """시연을 처음부터 다시 (테스트용)"""
-    global session
+    global session, stream
     session = Session()
+    stream = None
     await send_both(session.snapshot())
     return {"ok": True}
 

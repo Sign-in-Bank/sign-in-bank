@@ -61,6 +61,8 @@
       <button onclick="sign('confirmed','멈추다')">멈추다</button>
       <button onclick="sign('candidates')">애매한 수어 (후보)</button>
       <button onclick="sign('unknown')">못 알아보는 수어 (미인식)</button>
+      <div class="label" style="margin-top:6px">실시간 자르기 시험: 가짜 웹캠 프레임을 1초에 20장 보내요 (손 올렸다 내리기 2번)</div>
+      <button id="btn-stream" onclick="fakeStream()">가짜 웹캠으로 수어 2개</button>
     </div>
 
     <div class="block">
@@ -118,6 +120,7 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const P = { customer: 'c', staff: 's' };
 const busy = { customer: null, staff: null };
+let motion = false;
 
 function connect(role) {
   const ws = new WebSocket(`ws://${location.host}/ws/${role}`);
@@ -152,7 +155,8 @@ const STAGE = { recognize: '인식하는 중…', summary: '문장 정리하는 
 
 function renderBar(role) {
   const label = state ? `단계: ${state.label} · ${state.round}회차` : '';
-  const b = busy[role] ? ` <span class="busy">${STAGE[busy[role]] || '처리 중…'}</span>` : '';
+  let b = busy[role] ? ` <span class="busy">${STAGE[busy[role]] || '처리 중…'}</span>` : '';
+  if (role === 'customer' && motion) b += ' <span class="busy">✋ 손동작 보는 중…</span>';
   $(`${P[role]}-bar`).innerHTML = label + b;
 }
 
@@ -164,6 +168,9 @@ function onMessage(role, m) {
       break;
     case 'status':
       busy[role] = m.busy ? m.stage : null; renderBar(role);
+      break;
+    case 'motion':
+      motion = m.in_motion; renderBar(role);
       break;
     case 'error':
       $(`${P[role]}-err`).textContent = `⚠ ${m.message}` + (m.retry ? ' (다시 시도할 수 있어요)' : '');
@@ -241,6 +248,34 @@ function updateButtons() {
   $('btn-done').disabled = working || !(s === 'INPUT');
   $('btn-send').disabled = working || s !== 'REVIEW';
   document.querySelectorAll('#s-cards button').forEach(b => b.disabled = !(s === 'SENT' || s === 'CARD'));
+}
+
+// ---------- 가짜 웹캠 (실시간 자르기 시험용) ----------
+// MediaPipe 75점 = 몸 33 + 왼손 21 + 오른손 21. 손을 들면 손목과 손이 어깨 근처로 올라감
+function fakeFrame(raised, dropLeftHand) {
+  const f = Array.from({ length: 75 }, () => [0.5, 0.95, 0]);
+  f[11] = [0.6, 0.4, 0]; f[12] = [0.4, 0.4, 0];      // 어깨
+  f[13] = [0.62, 0.6, 0]; f[14] = [0.38, 0.6, 0];    // 팔꿈치
+  const y = raised ? 0.3 : 0.9;
+  f[15] = [0.6, y, 0]; f[16] = [0.4, y, 0];          // 손목
+  for (let i = 33; i < 75; i++) f[i] = [i < 54 ? 0.6 : 0.4, y + (i % 5) * 0.005, 0];
+  if (dropLeftHand) for (let i = 33; i < 54; i++) f[i] = [null, null, null]; // 가끔 왼손을 못 찾음
+  return f;
+}
+
+function fakeStream() {
+  const plan = [...Array(10).fill(false), ...Array(16).fill(true), ...Array(18).fill(false),
+                ...Array(14).fill(true), ...Array(18).fill(false)];
+  const btn = $('btn-stream'); btn.disabled = true;
+  send('customer', { type: 'stream_start', fps: 20, width: 1280, height: 720 });
+  let i = 0;
+  const timer = setInterval(() => {
+    if (i >= plan.length) {
+      clearInterval(timer); send('customer', { type: 'stream_end' }); btn.disabled = false; return;
+    }
+    send('customer', { type: 'stream_frames', frames: [fakeFrame(plan[i], i % 7 === 0)] });
+    i++;
+  }, 50);
 }
 
 connect('customer');

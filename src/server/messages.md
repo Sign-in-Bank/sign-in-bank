@@ -1,5 +1,6 @@
-# 서버 메시지 약속 (초안 v0.3)
+# 서버 메시지 약속 (초안 v0.4)
 
+> v0.4: 실시간 자르기(stream_start / stream_frames / stream_end, motion) 추가, LLM summarize 연결. **단어 자르기는 서버에서 하기로 결정**
 > v0.3: 인식 모델 v2 (`predict_ensemble`, `context_words`, 후보 다시 고르기) 반영
 > v0.2: 인식 결과를 `src/recognition/README.md`의 `predict` 형식에 맞춤 (미인식 `unknown`, `prob`, `top5` 등)
 
@@ -32,6 +33,10 @@ WAITING(대기) → INPUT(입력 중) → REVIEW(마지막 확인) → SENT(문�
 |---|---|---|
 | `word_segment` | 고객 → 서버 | 단어 하나를 수어로 함 |
 | `word_result` | 서버 → 고객 | 인식 결과 |
+| `stream_start` | 고객 → 서버 | 웹캠 프레임을 계속 보내기 시작 (서버가 단어를 자름) |
+| `stream_frames` | 고객 → 서버 | 프레임 한 장 또는 여러 장 |
+| `stream_end` | 고객 → 서버 | 보내기 끝 (하던 단어가 있으면 마무리) |
+| `motion` | 서버 → 고객 | 손을 들어 단어를 하는 중인지 (바뀔 때만) |
 | `word_pick` | 고객 → 서버 | 후보 중 하나 고름 |
 | `word_edit` | 고객 → 서버 | 기존 단어를 후보로 교체·삭제 |
 | `done` | 고객 → 서버 | 다 말했어요 → 마지막 확인으로 |
@@ -80,6 +85,39 @@ WAITING(대기) → INPUT(입력 중) → REVIEW(마지막 확인) → SENT(문�
 - `word`: `confirmed`일 때만 단어, 나머지는 null
 - `candidates`: 후보 3개. **`unknown`이어도 채워져 있습니다.** 화면은 `status`를 먼저 보고, `unknown`이면 후보를 확정된 것처럼 보여 주지 않습니다.
 - `prob`: 모델 확률, `score`: 맥락까지 반영한 점수 (후보 순서는 `score`)
+
+### 실시간 자르기: stream_start → stream_frames … → stream_end
+
+**결정: 단어 자르기는 서버에서 합니다.** GUI는 웹캠 프레임을 계속 보내기만 하고, 서버가 단어 하나씩 잘라 인식합니다.
+`word_segment`(GUI가 자른 단어 하나를 보내는 방식)는 시연 페이지의 테스트 버튼과 시험용으로만 남겨 둡니다.
+자르는 규칙은 `src/recognition/segment.py`의 `StreamSegmenter`(학습 데이터와 같은 규칙)를 씁니다. 손목이 올라가면 시작, 내려가거나 손을 놓친 채 약 0.7초가 지나면 끝입니다.
+
+```json
+{"type": "stream_start", "fps": 20, "width": 1280, "height": 720,
+ "insert_index": null, "edit_index": null}
+```
+- `fps`: 실제 웹캠 속도 (기준값이 초 단위라 프레임 수 변환에 씀). 웹캠은 보통 18~21
+- `insert_index` / `edit_index`: **첫 단어만** 그 칸에, 그다음 단어부터는 맨 뒤에
+
+```json
+{"type": "stream_frames", "frames": [[[0.51, 0.32, -0.1], [null, null, null], "... 75점"]]}
+```
+- 한 번에 한 장이어도, 여러 장이어도 됩니다. 각 장은 MediaPipe 75점 x (x, y, z), 못 찾은 점은 `null`
+- 단어가 끝날 때마다 서버가 인식해서 `word_result`를 보냅니다. 이때 `segment`가 함께 옵니다
+- 단어가 끝나지 않은 프레임에는 `state`를 보내지 않습니다 (프레임마다 보내면 너무 많아서)
+
+```json
+{"type": "motion", "in_motion": true}
+{"type": "word_result", "index": 0, "status": "candidates", "...": "...",
+ "segment": {"first": 6, "last": 29, "frames": 24}}
+```
+- `motion`: 화면에 "손동작 보는 중" 같은 표시를 켜고 끄는 데 쓰세요
+- `segment.first`, `last`: stream_start부터 센 프레임 번호 (앞뒤 여유 포함)
+
+```json
+{"type": "stream_end"}
+```
+- 손을 든 채로 끝내도 그 단어를 마무리해서 인식합니다
 
 ### word_pick, word_edit
 
@@ -185,6 +223,7 @@ WAITING(대기) → INPUT(입력 중) → REVIEW(마지막 확인) → SENT(문�
 | `no_words` | 단어가 하나도 없음 | false |
 | `recognize_failed` | 좌표 문제(`ValueError`: 모양이 틀림, 두 어깨가 안 보임)·인식 실패·시간 초과 | true |
 | `model_missing` | 모델 폴더나 파일이 없음 (`FileNotFoundError`) | false |
+| `stream_unavailable` | 실시간 자르기를 쓸 수 없음 (segment.py를 못 읽음) | false |
 | `unknown_card` | 없는 카드 | false |
 
 ## handlers.py 함수 약속
@@ -204,10 +243,16 @@ def recognize(segment: dict, prev_word: str | None, context_words: list[str]) ->
     반환: predict 결과 그대로 (src/recognition/README.md)
     오류: 좌표 문제는 ValueError, 모델 없음은 FileNotFoundError를 그대로 올림"""
 
+def recognize_keypoints(keypoints, prev_word, context_words) -> dict:
+    """공통 좌표 (T, 48, 2)로 인식 (실시간 자르기에서 씀)"""
+
+def frame_to_common(landmarks, width, height):   # (75, 3) -> (48, 2)
+def new_segmenter(fps):                           # StreamSegmenter
+
 def rerank(top5: list[dict], prev_word: str | None, context_words: list[str]) -> dict:
     """저장해 둔 top5로 decide를 다시 불러 후보만 새로 고름 (모델은 안 돌림)"""
 
-def summarize(words: list[str | None]) -> dict:          # LLM 담당 (아직 없음)
+def summarize(words: list[str | None]) -> dict:          # src/llm/service.py의 summarize를 그대로 부름
     """words: 고객이 확인한 단어 (미인식은 None, 순서 보존)
     반환: {"guard": "pass"|"blocked"|"fail", "sentence": str | None,
            "source": "llm"|"template"|"none", "gen_ms": int}
@@ -218,6 +263,7 @@ def get_cards() -> list[dict]:                          # 카드 담당 (아직 
 ```
 
 - 서버는 이 함수들을 별도 스레드에서 부르고 시간 제한을 둡니다 (인식 10초, 문장 정리 35초).
+- `src/llm/service.py`를 읽지 못하면(예: `kiwipiepy` 없음) `summarize`를 만들지 않고, 서버는 가짜 문장을 씁니다. `SIB_FAKE_LLM=1`로 일부러 끌 수도 있습니다.
 - 함수가 예외를 내거나 시간이 넘으면: 인식은 `error(recognize_failed / model_missing)`, 문장 정리는 `guard: "error"`로 **원래 단어만** 직원에게 보냅니다.
 
 ## 맥락 (인식 모델 v2)
