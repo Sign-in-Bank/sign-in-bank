@@ -6,7 +6,7 @@ import urllib.request
 from src.llm.prompt import FIELDS, build_messages
 
 URL = "http://localhost:11434/api/chat"
-MODEL = "hf.co/LGAI-EXAONE/EXAONE-4.0-1.2B-GGUF:Q4_K_M"  # 모델을 고른 뒤 바꾸기
+MODEL = "qwen2.5:3b"
 SCHEMA = {"type": "object",
           "properties": {name: {"type": "string"} for name in FIELDS},
           "required": FIELDS}
