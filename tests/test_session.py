@@ -248,3 +248,77 @@ def test_rerank_inputs_and_apply():
                        "context_used": True})
     assert s.words[1]["word"] == "멈추다" and s.words[1]["status"] == "picked"  # 고객 선택 유지
     assert [c["word"] for c in s.words[1]["candidates"]] == ["잃어버리다", "돈", "멈추다"]
+
+
+# ---------- 카메라 (버튼 화면에서는 수어를 받지 않음) ----------
+
+SIGN_CARD = {"id": "S1-5", "text": "새 카드도 필요하세요?", "sign": True,
+             "options": [{"value": "stop_only", "text": "멈추기만 할래요"}]}
+
+
+def sent_session():
+    s = make("카드", "잃어버리다")
+    s.done()
+    s.start_send()
+    s.finish_send(summary_pass())
+    return s
+
+
+def test_camera_modes():
+    s = Session()
+    assert s.camera_mode() == "on"                     # 처음 화면 (공통-0)
+    s.add_word(ok("카드"))
+    assert s.camera_mode() == "on"                     # 입력 중
+    s.done()
+    assert s.camera_mode() == "button"                 # 마지막 확인: + 다시 촬영할 때만
+    s.start_send()
+    assert s.camera_mode() == "off"                    # 보내는 중
+    s.finish_send(summary_pass())
+    assert s.camera_mode() == "button"                 # 직원 답 기다림
+    s.send_card(CARD)
+    assert s.camera_mode() == "off"                    # 버튼 카드
+    s.answer_card("D-card-stop", "yes")
+    s.send_card(SIGN_CARD)
+    assert s.camera_mode() == "on"                     # 수어로 답하는 카드
+    s.handoff("customer")
+    assert s.camera_mode() == "off"
+    assert s.snapshot()["camera"] == "off"
+
+
+def test_button_card_refuses_sign():
+    s = sent_session()
+    s.send_card(CARD)
+    with pytest.raises(SessionError) as e:
+        s.check_segment()
+    assert e.value.code == "bad_state"
+    with pytest.raises(SessionError):
+        s.add_word(ok("카드"))
+    assert s.state == State.CARD and s.pending_card["id"] == "D-card-stop"
+
+
+def test_sign_card_answer_starts_new_round():
+    s = sent_session()
+    s.send_card(SIGN_CARD)
+    s.add_word(ok("새롭다"))
+    assert s.state == State.INPUT and s.round == 2
+    assert s.pending_card is None and s.reply_to == "S1-5"
+    assert s.prev_word() is None or s.prev_word() == "새롭다"
+    s.add_word(ok("카드"))
+    s.done()
+    s.start_send()
+    summary = s.finish_send(summary_pass())
+    assert summary["reply_to"] == "S1-5" and summary["words"] == ["새롭다", "카드"]
+    assert {"card_id": "S1-5", "answer": "sign"} in s.history[0]["cards"]
+
+
+def test_sign_card_context_starts_empty():
+    s = sent_session()
+    s.send_card({**SIGN_CARD, "sign": None, "answer": {"type": "choice", "sign": True}})
+    assert s.camera_mode() == "on"
+    assert s.prev_word() is None and s.context_words() == []
+
+
+def test_new_round_from_sent_has_no_reply_to():
+    s = sent_session()
+    s.add_word(ok("어제"))
+    assert s.reply_to is None and s.round == 2

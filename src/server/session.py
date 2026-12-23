@@ -6,7 +6,13 @@ app.py가 메시지를 받으면 여기서 지금 단계에 할 수 있는지 �
 단계
     WAITING -> INPUT -> REVIEW -> SENT <-> CARD
     SENT에서 다시 단어를 입력하면 새 회차(INPUT)
+    수어로 답할 수 있는 카드(CARD)에서 수어를 하면 그 카드에 대한 답으로 새 회차(INPUT)
     어느 단계에서든 handoff -> HANDOFF
+
+카메라 (camera_mode)
+    on      수어 화면. 카메라를 켜고 프레임을 보냄 (WAITING, INPUT, 수어로 답하는 카드)
+    button  카메라를 꺼 둠. 고객이 [수어로 말하기]·[+ 다시 촬영]을 누를 때만 켬 (REVIEW, SENT)
+    off     버튼·입력 화면. 카메라를 끄고 프레임을 받지 않음 (버튼 카드, 보내는 중, HANDOFF)
 """
 from enum import Enum
 
@@ -50,6 +56,14 @@ def card_options(card):
     return DEFAULT_OPTIONS.get(card.get("kind"), DEFAULT_OPTIONS["response"])
 
 
+def card_allows_sign(card):
+    """수어로도 답할 수 있는 카드인지 (카드의 "sign": true 또는 "answer": {"sign": true})"""
+    if not card:
+        return False
+    answer = card.get("answer") if isinstance(card.get("answer"), dict) else {}
+    return bool(card.get("sign") or answer.get("sign"))
+
+
 class Session:
     def __init__(self, sid="s01"):
         self.sid = sid
@@ -58,6 +72,7 @@ class Session:
         self.words = []          # [{"word", "status", "candidates"}] 순서 = 고객이 말한 순서
         self.sending = False     # send 처리 중 (중복 send 막기)
         self.pending_card = None
+        self.reply_to = None     # 이번 회차가 수어로 답한 카드 id
         self.history = []        # 회차별 기록 (보낸 단어, 카드, 답)
 
     # ---------- 공통 ----------
@@ -71,8 +86,21 @@ class Session:
         if not isinstance(index, int) or isinstance(index, bool) or not 0 <= index <= limit:
             raise SessionError("bad_input", f"단어 칸 번호가 맞지 않아요: {index}")
 
+    def _sign_card_waiting(self):
+        return self.state == State.CARD and card_allows_sign(self.pending_card)
+
     def _starts_new_round(self):
-        return self.state in (State.WAITING, State.SENT)
+        return self.state in (State.WAITING, State.SENT) or self._sign_card_waiting()
+
+    def camera_mode(self):
+        """고객 화면의 카메라를 켤지: on / button / off (맨 위 설명)"""
+        if self.sending or self.state == State.HANDOFF:
+            return "off"
+        if self.state in (State.WAITING, State.INPUT):
+            return "on"
+        if self.state == State.CARD:
+            return "on" if self._sign_card_waiting() else "off"
+        return "button"  # REVIEW, SENT
 
     def words_view(self):
         return [{"index": i, "word": w["word"], "status": w["status"], "candidates": w["candidates"]}
@@ -80,15 +108,18 @@ class Session:
 
     def snapshot(self):
         return {"type": "state", "state": self.state.name, "label": self.state.value,
-                "round": self.round, "words": self.words_view(), "pending_card": self.pending_card}
+                "round": self.round, "words": self.words_view(), "pending_card": self.pending_card,
+                "camera": self.camera_mode(), "reply_to": self.reply_to}
 
     # ---------- 단어 입력 ----------
 
     def check_segment(self, insert_index=None, edit_index=None):
         """word_segment를 받을 수 있는지 미리 확인 (인식 함수 부르기 전에)"""
-        self._need(State.WAITING, State.INPUT, State.REVIEW, State.SENT)
         if self.sending:
             raise SessionError("already_sent", "직원에게 보내는 중이에요")
+        if self.state == State.CARD and not self._sign_card_waiting():
+            raise SessionError("bad_state", "지금은 버튼으로 답하는 화면이에요. 수어는 받지 않아요")
+        self._need(State.WAITING, State.INPUT, State.REVIEW, State.SENT, State.CARD)
         if insert_index is not None and edit_index is not None:
             raise SessionError("bad_input", "insert_index와 edit_index는 함께 쓸 수 없어요")
         size = 0 if self._starts_new_round() else len(self.words)
@@ -142,6 +173,10 @@ class Session:
         """인식 결과를 단어 목록에 넣고 들어간 칸 번호를 돌려준다"""
         self.check_segment(insert_index, edit_index)
         if self._starts_new_round():
+            # 수어로 답하는 카드에서 수어를 하면 그 카드에 대한 답 (버튼은 사라짐)
+            self.reply_to = self.pending_card["id"] if self._sign_card_waiting() else None
+            if self.reply_to and self.history:
+                self.history[-1]["cards"].append({"card_id": self.reply_to, "answer": "sign"})
             self.round += 1
             self.words = []
             self.pending_card = None
@@ -211,7 +246,7 @@ class Session:
         words = [w["word"] if w["status"] != "unknown" else None for w in self.words]
         guard = result.get("guard", "error")
         summary = {
-            "type": "summary", "round": self.round,
+            "type": "summary", "round": self.round, "reply_to": self.reply_to,
             "words": words,
             "unknown": [i for i, w in enumerate(self.words) if w["status"] == "unknown"],
             "guard": guard,
