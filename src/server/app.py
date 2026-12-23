@@ -16,6 +16,7 @@ from pathlib import Path
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
 
+from src.server.event_log import log_event, result_fields
 from src.server.session import Session, SessionError
 
 try:
@@ -140,6 +141,11 @@ async def send_both(message):
         await send_to(role, message)
 
 
+def wall_ms(t0):
+    """t0(time.perf_counter 값)부터 지금까지 걸린 시간(ms). 기다린 시간까지 포함한다"""
+    return round((time.perf_counter() - t0) * 1000)
+
+
 async def run(fn, *args, timeout):
     """동기 함수를 다른 스레드에서 실행해 패널이 멈추지 않게 한다"""
     return await asyncio.wait_for(asyncio.to_thread(fn, *args), timeout)
@@ -152,20 +158,26 @@ async def recognize_and_add(call, ins=None, edit=None, extra=None):
     prev = session.prev_word(ins, edit)
     context = session.context_words(ins, edit)
     await send_to("customer", {"type": "status", "busy": True, "stage": "recognize"})
+    t0 = time.perf_counter()
     try:
         result = await run(call, prev, context, timeout=RECOGNIZE_TIMEOUT)
-    except FileNotFoundError:
+    except FileNotFoundError as e:
+        log_event("recognize_error", code="model_missing", error=type(e).__name__, wall_ms=wall_ms(t0))
         raise SessionError("model_missing", "인식 모델이 준비되지 않았어요. 직원에게 알려 주세요")
-    except ValueError:
+    except ValueError as e:
         # 좌표 모양이 틀렸거나 두 어깨가 보이는 프레임이 없음
+        log_event("recognize_error", code="body_not_seen", error=str(e)[:100], wall_ms=wall_ms(t0))
         raise SessionError("recognize_failed", "몸이 잘 보이지 않았어요. 어깨와 두 손이 화면에 들어오게 다시 해 주세요",
                            retry=True)
     except Exception as e:
+        log_event("recognize_error", code="recognize_failed", error=type(e).__name__, wall_ms=wall_ms(t0))
         raise SessionError("recognize_failed", f"인식에 실패했어요. 다시 해 주세요 ({type(e).__name__})",
                            retry=True)
     finally:
         await send_to("customer", {"type": "status", "busy": False, "stage": "recognize"})
     index = session.add_word(result, ins, edit)
+    log_event("word_result", index=index, prev_word=prev, wall_ms=wall_ms(t0),
+              segment_frames=(extra or {}).get("segment", {}).get("frames"), **result_fields(result))
     await send_to("customer", {"type": "word_result", "index": index, **result, **(extra or {})})
     rerank_all()
 
@@ -219,6 +231,7 @@ async def handle(role, msg):
             raise SessionError("bad_input", str(e))
         stream = {"seg": seg, "width": msg["width"], "height": msg["height"], "fps": msg["fps"],
                   "ins": ins, "edit": edit, "motion": False}
+        log_event("stream_start", fps=msg["fps"], width=msg["width"], height=msg["height"])
 
     elif kind == "stream_frames":
         if stream is None:
@@ -246,6 +259,7 @@ async def handle(role, msg):
         try:
             await recognize_segments(done)
         finally:
+            log_event("stream_end", frames=stream["seg"].n)
             stream = None
 
     elif kind == "word_pick":
@@ -262,13 +276,17 @@ async def handle(role, msg):
     elif kind == "send":
         words = session.start_send()
         await send_both({"type": "status", "busy": True, "stage": "summary"})
+        t0 = time.perf_counter()
         try:
             result = await run(summarize, words, timeout=SUMMARY_TIMEOUT)
-        except Exception:
+        except Exception as e:
             result = {"guard": "error", "sentence": None, "source": "none", "gen_ms": None}
+            log_event("summary_error", error=type(e).__name__, wall_ms=wall_ms(t0))
         finally:
             await send_both({"type": "status", "busy": False, "stage": "summary"})
         summary = session.finish_send(result)
+        log_event("summary", round=summary["round"], words=summary["words"], guard=summary["guard"],
+                  source=summary["source"], gen_ms=summary["gen_ms"], wall_ms=wall_ms(t0))
         await send_to("staff", summary)
         await send_to("customer", {"type": "sent", "guard": summary["guard"]})
 
@@ -337,6 +355,7 @@ async def ws_endpoint(ws: WebSocket, role: str):
             try:
                 await handle(role, msg)
             except SessionError as e:
+                log_event("session_error", role=role, type=msg.get("type"), code=e.code, retry=e.retry)
                 await ws.send_json(e.to_message())
     except WebSocketDisconnect:
         pass
