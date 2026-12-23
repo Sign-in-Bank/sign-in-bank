@@ -49,3 +49,6 @@ desktop.ini
 .vscode/
 .idea/
 .claude/settings.local.json
+
+# 시연 서버 로그 (src/server/event_log.py)
+logs/

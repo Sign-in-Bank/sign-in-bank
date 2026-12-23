@@ -16,6 +16,7 @@ from pathlib import Path
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
 
+from src.server.event_log import log_event, result_fields
 from src.server.session import Session, SessionError
 
 try:
@@ -33,6 +34,7 @@ HERE = Path(__file__).parent
 CARDS_JSON = HERE / "cards" / "cards.json"
 RECOGNIZE_TIMEOUT = 10
 SUMMARY_TIMEOUT = 35
+NO_BODY_SEC = 2.0  # 두 어깨가 이만큼 계속 안 잡히면 no_body 알림 (초)
 
 ROLES = ("customer", "staff")
 ALLOWED = {
@@ -120,7 +122,8 @@ def rerank_all():
 app = FastAPI(title="Sign-in Bank 시연 서버")
 session = Session()
 clients = {role: set() for role in ROLES}
-stream = None  # 실시간 자르기 중이면 {"seg", "width", "height", "fps", "ins", "edit", "motion"}
+stream = None  # 실시간 자르기 중이면 {"seg", "width", "height", "fps", "ins", "edit", "motion", "lost", "ws"}
+stopped = False  # 서버가 화면이 바뀌어 자르기를 멈춤 → 고객이 다음 stream_start를 보내기 전까지 늦은 프레임은 버림
 
 
 async def send_to(role, message):
@@ -140,6 +143,11 @@ async def send_both(message):
         await send_to(role, message)
 
 
+def wall_ms(t0):
+    """t0(time.perf_counter 값)부터 지금까지 걸린 시간(ms). 기다린 시간까지 포함한다"""
+    return round((time.perf_counter() - t0) * 1000)
+
+
 async def run(fn, *args, timeout):
     """동기 함수를 다른 스레드에서 실행해 패널이 멈추지 않게 한다"""
     return await asyncio.wait_for(asyncio.to_thread(fn, *args), timeout)
@@ -152,20 +160,26 @@ async def recognize_and_add(call, ins=None, edit=None, extra=None):
     prev = session.prev_word(ins, edit)
     context = session.context_words(ins, edit)
     await send_to("customer", {"type": "status", "busy": True, "stage": "recognize"})
+    t0 = time.perf_counter()
     try:
         result = await run(call, prev, context, timeout=RECOGNIZE_TIMEOUT)
-    except FileNotFoundError:
+    except FileNotFoundError as e:
+        log_event("recognize_error", code="model_missing", error=type(e).__name__, wall_ms=wall_ms(t0))
         raise SessionError("model_missing", "인식 모델이 준비되지 않았어요. 직원에게 알려 주세요")
-    except ValueError:
+    except ValueError as e:
         # 좌표 모양이 틀렸거나 두 어깨가 보이는 프레임이 없음
+        log_event("recognize_error", code="body_not_seen", error=str(e)[:100], wall_ms=wall_ms(t0))
         raise SessionError("recognize_failed", "몸이 잘 보이지 않았어요. 어깨와 두 손이 화면에 들어오게 다시 해 주세요",
                            retry=True)
     except Exception as e:
+        log_event("recognize_error", code="recognize_failed", error=type(e).__name__, wall_ms=wall_ms(t0))
         raise SessionError("recognize_failed", f"인식에 실패했어요. 다시 해 주세요 ({type(e).__name__})",
                            retry=True)
     finally:
         await send_to("customer", {"type": "status", "busy": False, "stage": "recognize"})
     index = session.add_word(result, ins, edit)
+    log_event("word_result", index=index, prev_word=prev, wall_ms=wall_ms(t0),
+              segment_frames=(extra or {}).get("segment", {}).get("frames"), **result_fields(result))
     await send_to("customer", {"type": "word_result", "index": index, **result, **(extra or {})})
     rerank_all()
 
@@ -183,12 +197,16 @@ async def recognize_segments(segments):
 async def stop_stream(reason):
     """화면이 바뀌면(다 말했어요, 카드, 버튼 답, 넘김 등) 하던 실시간 자르기를 끝낸다.
     손을 들고 있던 단어는 인식하지 않고 버린다 (버튼을 누르는 손을 수어로 잘못 읽지 않게)"""
-    global stream
+    global stream, stopped
     if stream is None:
         return
     if stream["motion"]:
         await send_to("customer", {"type": "motion", "in_motion": False})
+    if stream.get("lost"):
+        await send_to("customer", {"type": "no_body", "lost": False})
+    log_event("stream_stop", reason=reason, frames=stream["seg"].n)
     stream = None
+    stopped = True
     await send_to("customer", {"type": "stream_stop", "reason": reason})
 
 
@@ -199,9 +217,17 @@ async def set_motion(value):
         await send_to("customer", {"type": "motion", "in_motion": value})
 
 
+async def set_lost(value):
+    """몸(두 어깨)이 안 잡히는 중인지 바뀔 때만 고객 패널에 알린다"""
+    if stream is not None and stream["lost"] != value:
+        stream["lost"] = value
+        log_event("no_body", lost=value)
+        await send_to("customer", {"type": "no_body", "lost": value})
+
+
 async def handle(role, msg):
     """메시지 하나 처리. 끝나면 state를 두 패널에 보낸다 (stream_frames는 바뀐 게 있을 때만)"""
-    global stream
+    global stream, stopped
     kind = msg.get("type")
     if kind not in ALLOWED["customer"] | ALLOWED["staff"]:
         raise SessionError("unknown_type", f"없는 메시지 종류예요: {kind}")
@@ -230,12 +256,15 @@ async def handle(role, msg):
         except ValueError as e:
             raise SessionError("bad_input", str(e))
         stream = {"seg": seg, "width": msg["width"], "height": msg["height"], "fps": msg["fps"],
-                  "ins": ins, "edit": edit, "motion": False}
+                  "ins": ins, "edit": edit, "motion": False, "lost": False}
+        stopped = False
+        log_event("stream_start", fps=msg["fps"], width=msg["width"], height=msg["height"])
 
     elif kind == "stream_frames":
         if stream is None:
-            # 서버가 자르기를 멈춘 뒤에 늦게 도착한 프레임일 수 있어서 오류 없이 버린다
-            return
+            if stopped:
+                return  # 서버가 화면이 바뀌어 멈춘 뒤 늦게 도착한 프레임 → 오류 없이 버림
+            raise SessionError("bad_state", "stream_start를 먼저 보내 주세요")
         frames = msg.get("frames")
         if not isinstance(frames, list):
             raise SessionError("bad_input", "frames가 목록이 아니에요")
@@ -247,18 +276,23 @@ async def handle(role, msg):
                 raise SessionError("bad_input", str(e))
             done += stream["seg"].push(frame)
         await set_motion(stream["seg"].in_motion)
+        await set_lost(stream["seg"].body_lost_frames >= NO_BODY_SEC * stream["fps"])
         if not done:
             return  # 아직 끝난 단어가 없음 (프레임마다 state를 보내지 않음)
         await recognize_segments(done)
 
     elif kind == "stream_end":
         if stream is None:
-            return  # 서버가 이미 멈춤 (stream_stop을 보냈음)
+            if stopped:
+                return  # 서버가 이미 멈춤 (stream_stop을 보냈음)
+            raise SessionError("bad_state", "진행 중인 실시간 자르기가 없어요")
         done = stream["seg"].flush()
         await set_motion(False)
+        await set_lost(False)
         try:
             await recognize_segments(done)
         finally:
+            log_event("stream_end", frames=stream["seg"].n)
             stream = None
 
     elif kind == "word_pick":
@@ -278,13 +312,17 @@ async def handle(role, msg):
         words = session.start_send()
         await stop_stream("send")
         await send_both({"type": "status", "busy": True, "stage": "summary"})
+        t0 = time.perf_counter()
         try:
             result = await run(summarize, words, timeout=SUMMARY_TIMEOUT)
-        except Exception:
+        except Exception as e:
             result = {"guard": "error", "sentence": None, "source": "none", "gen_ms": None}
+            log_event("summary_error", error=type(e).__name__, wall_ms=wall_ms(t0))
         finally:
             await send_both({"type": "status", "busy": False, "stage": "summary"})
         summary = session.finish_send(result)
+        log_event("summary", round=summary["round"], words=summary["words"], guard=summary["guard"],
+                  source=summary["source"], gen_ms=summary["gen_ms"], wall_ms=wall_ms(t0))
         await send_to("staff", summary)
         await send_to("customer", {"type": "sent", "guard": summary["guard"]})
 
@@ -331,20 +369,24 @@ async def index():
 @app.post("/reset")
 async def reset():
     """시연을 처음부터 다시 (테스트용)"""
-    global session, stream
+    global session, stream, stopped
     session = Session()
     stream = None
+    stopped = False
     await send_both(session.snapshot())
     return {"ok": True}
 
 
 @app.websocket("/ws/{role}")
 async def ws_endpoint(ws: WebSocket, role: str):
+    global stream, stopped
     if role not in ROLES:
         await ws.close(code=1008)
         return
     await ws.accept()
     clients[role].add(ws)
+    if role == "customer":
+        stopped = False  # 새로 접속한 화면에는 늦게 올 프레임이 없다
     await ws.send_json(session.snapshot())
     if role == "staff":
         await ws.send_json({"type": "card_list", "cards": load_cards()})
@@ -360,10 +402,18 @@ async def ws_endpoint(ws: WebSocket, role: str):
                 continue
             try:
                 await handle(role, msg)
+                if msg.get("type") == "stream_start" and stream is not None:
+                    stream["ws"] = ws  # 이 연결이 끊기면 하던 단어(임시 버퍼)를 버리려고 기억해 둔다
             except SessionError as e:
+                log_event("session_error", role=role, type=msg.get("type"), code=e.code, retry=e.retry)
                 await ws.send_json(e.to_message())
     except WebSocketDisconnect:
         pass
     finally:
         clients[role].discard(ws)
+        # 스트림 도중 끊기면 하던 단어만 버린다. 인식된 단어 목록(session)은 그대로라 새로고침해도 남는다.
+        # 새 연결이 이미 새 스트림을 시작했다면(다른 ws) 건드리지 않는다.
+        if stream is not None and stream.get("ws") is ws:
+            log_event("stream_dropped", frames=stream["seg"].n)
+            stream = None
 

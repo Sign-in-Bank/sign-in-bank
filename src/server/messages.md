@@ -1,7 +1,8 @@
-# 서버 메시지 약속 (초안 v0.5.1)
+# 서버 메시지 약속 (초안 v0.6.1)
 
-> v0.5.1: **카메라 켜고 끄기**(`state.camera`, `stream_stop`)와 수어로 답하는 카드(`reply_to`)는 코드에도 반영
-> v0.5: 기획서 반영 (시연 S1·S3·S5). 카드에 **답하는 방법**(`answer`: 안내만 / 버튼 / 입력 칸 / 수어로 답하기) 추가, 키패드·목록 값(`card_answer.values`), 시나리오 선택(`scenario`), 수어 통역 요청(`interpreter`), 가상 고객 데이터와 체험판 개인정보 규칙. **코드는 아직 v0.4이고, 이 문서를 먼저 맞춘 뒤 고칩니다.**
+> v0.6.1: **카메라 켜고 끄기**(`state.camera`, `stream_stop`)와 수어로 답하는 카드(`reply_to`)는 코드에도 반영
+> v0.6: 기획서 반영 (시연 S1·S3·S5). 카드에 **답하는 방법**(`answer`: 안내만 / 버튼 / 입력 칸 / 수어로 답하기) 추가, 키패드·목록 값(`card_answer.values`), 시나리오 선택(`scenario`), 수어 통역 요청(`interpreter`), 가상 고객 데이터와 체험판 개인정보 규칙. **카드 부분 코드는 아직이고, 이 문서를 먼저 맞춘 뒤 고칩니다.**
+> v0.5: `no_body`(몸이 안 잡힘 알림) 추가, 스트림 중 연결이 끊기면 하던 단어만 버림 (단어 목록은 유지)
 > v0.4: 실시간 자르기(stream_start / stream_frames / stream_end, motion) 추가, LLM summarize 연결. **단어 자르기는 서버에서 하기로 결정**
 > v0.3: 인식 모델 v2 (`predict_ensemble`, `context_words`, 후보 다시 고르기) 반영
 > v0.2: 인식 결과를 `src/recognition/README.md`의 `predict` 형식에 맞춤 (미인식 `unknown`, `prob`, `top5` 등)
@@ -57,6 +58,7 @@ CARD에서 "수어로 답하기"가 되는 카드면 → 수어를 하는 순간
 | `stream_frames` | 고객 → 서버 | 프레임 한 장 또는 여러 장 |
 | `stream_end` | 고객 → 서버 | 보내기 끝 (하던 단어가 있으면 마무리) |
 | `motion` | 서버 → 고객 | 손을 들어 단어를 하는 중인지 (바뀔 때만) |
+| `no_body` | 서버 → 고객 | 몸(두 어깨)이 2초 넘게 안 잡히는지 (바뀔 때만) |
 | `stream_stop` | 서버 → 고객 | 화면이 바뀌어서 서버가 자르기를 멈춤 → 프레임 보내기 멈추기 **(새로, 코드 반영됨)** |
 | `word_pick` | 고객 → 서버 | 후보 중 하나 고름 |
 | `word_edit` | 고객 → 서버 | 기존 단어를 후보로 교체·삭제 |
@@ -65,12 +67,12 @@ CARD에서 "수어로 답하기"가 되는 카드면 → 수어를 하는 순간
 | `send` | 고객 → 서버 | 확인 끝, 직원에게 보내기 (이때 문장 정리) |
 | `sent` | 서버 → 고객 | 직원에게 보냈어요 |
 | `summary` | 서버 → 직원 | 원래 단어 + 검사 결과 (+ 통과 시 문장, 카드에 대한 답이면 `reply_to`) |
-| `scenario` | 직원 → 서버 | 시나리오 고르기 (S1 / S3 / S5) → 추천 카드가 바뀜 **(v0.5 새로)** |
+| `scenario` | 직원 → 서버 | 시나리오 고르기 (S1 / S3 / S5) → 추천 카드가 바뀜 **(v0.6 새로)** |
 | `card_list` | 서버 → 직원 | 공통 카드 + 고른 시나리오의 추천 카드 (연결 시, 시나리오를 고를 때) |
 | `card` | 직원 → 서버 → 고객 | 직원이 고른 카드 (서버가 목록·입력값을 채워서 보냄) |
 | `card_answer` | 고객 → 서버 → 직원 | 고객이 누른 버튼 또는 입력한 값(`values`) |
 | `handoff` | 고객/직원 → 서버 → 두 패널 | 담당 직원 연결 (직원은 이유도 보냄) |
-| `interpreter` | 고객 → 서버 → 두 패널 | 연결 화면에서 수어 통역 요청 **(v0.5 새로)** |
+| `interpreter` | 고객 → 서버 → 두 패널 | 연결 화면에서 수어 통역 요청 **(v0.6 새로)** |
 | `status` | 서버 → 패널 | 처리 중 표시 켜기/끄기 |
 | `state` | 서버 → 두 패널 | 현재 단계와 단어 목록 (바뀔 때마다) |
 | `error` | 서버 → 보낸 패널 | 오류 |
@@ -136,12 +138,20 @@ CARD에서 "수어로 답하기"가 되는 카드면 → 수어를 하는 순간
  "segment": {"first": 6, "last": 29, "frames": 24}}
 ```
 - `motion`: 화면에 "손동작 보는 중" 같은 표시를 켜고 끄는 데 쓰세요
+
+```json
+{"type": "no_body", "lost": true}
+```
+- `no_body`: 두 어깨가 **2초 넘게 계속** 안 잡히면 `lost: true`, 다시 잡히면 `lost: false`가 옵니다 (바뀔 때만).
+  `true`일 때 화면에 "몸이 잘 안 보여요. 어깨와 두 손이 화면에 들어오게 해 주세요" 같은 안내를 띄우세요
+- 손을 내리고 쉬는 것은 해당 없습니다 (어깨만 보이면 `false`)
 - `segment.first`, `last`: stream_start부터 센 프레임 번호 (앞뒤 여유 포함)
 
 ```json
 {"type": "stream_end"}
 ```
 - 손을 든 채로 끝내도 그 단어를 마무리해서 인식합니다
+- 스트림 도중 연결이 끊기면(새로고침 등) 서버가 하던 단어만 버립니다. 이미 인식한 단어 목록과 단계는 그대로이고, 다시 접속하면 `state`로 받습니다. 다시 시작할 때는 `stream_start`부터 보내세요
 
 ### 카메라 켜고 끄기 (`state.camera`, `stream_stop`) — 코드 반영됨
 
@@ -159,7 +169,9 @@ CARD에서 "수어로 답하기"가 되는 카드면 → 수어를 하는 순간
 ```
 - `reason`: `done`(다 말했어요) / `send`(보내기) / `card`(새 카드가 뜸) / `card_answer`(버튼으로 답함) / `handoff` / `off`
 - **손을 들고 있던 단어는 인식하지 않고 버립니다** (버튼을 누르려고 손을 든 것일 수 있어서)
-- 멈춘 뒤에 늦게 도착한 `stream_frames`, `stream_end`는 **오류 없이 버립니다**
+- 멈춘 뒤에 늦게 도착한 `stream_frames`, `stream_end`는 **오류 없이 버립니다** (다음 `stream_start`나 새로 접속하기 전까지)
+- 처음부터 `stream_start` 없이 보낸 `stream_frames`, `stream_end`는 그대로 `bad_state`입니다
+- `stream_stop`을 받으면 화면의 "손동작 보는 중"(`motion`), "몸이 잘 안 보여요"(`no_body`) 안내도 끄세요
 - 새 카드가 수어로 답하는 카드면 `camera`가 다시 `on`이 되니, 고객 화면이 `stream_start`를 새로 보내면 됩니다
 
 ### word_pick, word_edit
@@ -363,7 +375,7 @@ CARD에서 "수어로 답하기"가 되는 카드면 → 수어를 하는 순간
  "card": {"id": "S1-4", "...": "..."}, "waiting": true,
  "inputs": [{"card_id": "S1-3", "label": "잃어버린 카드", "text": "체크카드 (끝자리 1234)"}]}
 ```
-- 지금 코드는 `camera`, `reply_to`까지 반영됨: `{"type": "state", ..., "pending_card": {...}, "camera": "on", "reply_to": null}`. 위 예시의 `scenario`, `card`, `waiting`, `inputs`는 v0.5 카드 작업 때 바뀝니다
+- 지금 코드는 `camera`, `reply_to`까지 반영됨: `{"type": "state", ..., "pending_card": {...}, "camera": "on", "reply_to": null}`. 위 예시의 `scenario`, `card`, `waiting`, `inputs`는 v0.6 카드 작업 때 바뀝니다
 - `camera`: `on` / `button` / `off` (위 "카메라 켜고 끄기")
 - `reply_to`: 이번 회차가 수어로 답한 카드 id (없으면 null)
 - `card`: 지금 고객 화면에 떠 있는 카드 (없으면 null), `waiting`: 그 카드의 답을 기다리는지

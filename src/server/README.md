@@ -74,6 +74,7 @@ $env:SIB_FAKE_LLM = "1"       # LLM 없이 가짜 문장으로
 | `off` | 버튼 카드, 보내는 중, 넘김 | 받지 않음 (`bad_state`) |
 
 - 화면이 바뀌면(다 말했어요, 새 카드, 버튼 답, 넘김) 서버가 `stream_stop`을 보내고, **하던 동작은 인식하지 않고 버립니다**
+- 멈춘 뒤 늦게 온 프레임은 오류 없이 버리고, 처음부터 `stream_start` 없이 온 프레임은 `bad_state`
 - 시연 페이지에 지금 카메라 상태가 표시되고, `off`일 때는 테스트 버튼과 가짜 웹캠 버튼이 꺼집니다
 - 자세한 규칙은 `messages.md`의 "카메라 켜고 끄기"
 
@@ -91,7 +92,7 @@ $env:SIB_FAKE_LLM = "1"       # LLM 없이 가짜 문장으로
 ## 테스트
 
 ```bash
-python -m pytest tests/test_session.py -q
+python -m pytest tests/test_session.py tests/test_handlers.py tests/test_stream_cleanup.py tests/test_camera_stream.py -q
 ```
 
 정상 순서, 중복 보내기, 단어 끼워 넣기·바꾸기·지우기, 후보 고르기, 카드 왕복, 다음 회차, 상담사 연결, 카메라 켜고 끄기, 수어로 카드에 답하기를 확인합니다.
