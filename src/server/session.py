@@ -229,6 +229,11 @@ class Session:
     def send_card(self, card):
         self._need(State.SENT, State.CARD)
         self.pending_card = {**card, "options": card_options(card)}
+        if self.history and self.history[-1]["cards"]:
+            last = self.history[-1]["cards"][-1]
+            choices = card.get("terms_by_previous_answer", {}).get(last["card_id"], {})
+            if last["answer"] in choices:
+                self.pending_card["terms"] = choices[last["answer"]]
         self.state = State.CARD
         return {"type": "card", "card": self.pending_card}
 
