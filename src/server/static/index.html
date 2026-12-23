@@ -1,0 +1,1939 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Sign-in Bank</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
+<style>
+  :root {
+    /* 강조색 */
+    --accent: #434A9E;         /* 메인 버튼 배경, 현재 단계 칩 배경, 상태 점, 카드 번호 글씨 */
+    --on-accent: #FFFFFF;      /* 강조색 위 글씨 */
+    --accent-soft: #E8E8F7;    /* "고객 대기" 배지 배경 */
+    --accent-text: #373D88;    /* "고객 대기" 배지 글씨 */
+
+    /* 배경 */
+    --bg: #E9EDF3;             /* 페이지 전체 배경 */
+    --surface: #FFFFFF;        /* 왼쪽 고객 화면, 카드, 선택 안 된 칩 */
+    --surface-panel: #F7F9FC;  /* 오른쪽 직원 패널 */
+    --surface-soft: #EFF3F9;   /* 예시 영상 영역, 고객이 말한 내용 박스 */
+
+    /* 글씨 */
+    --text: #171D2B;           /* 제목, 카드 본문 */
+    --text-body: #333D50;      /* 안내 문구 3줄과 글머리 점 */
+    --text-chip: #2C3547;      /* 선택 안 된 칩 글씨 */
+    --text-wait: #3D475B;      /* 고객 발화 대기 문구 */
+    --text-sub: #525C6F;       /* 작은 라벨, 보조 글씨 */
+
+    /* 선, 아이콘 */
+    --border: #E0E6EF;         /* 큰 카드 테두리 */
+    --border-strong: #C9D3E3;  /* 응답 카드 테두리 */
+    --arrow: #7D8AA3;          /* 칩 사이 화살표 */
+    --focus: #434A9E;          /* 키보드 포커스 테두리 */
+
+    /* 그림자 (본문 글씨색 기반) */
+    --shadow-color: rgba(23, 29, 43, .05);
+    --scrim: rgba(23, 29, 43, .5);   /* 팝업 뒤 어두운 막 */
+
+    --r-panel: 24px;
+    --r-card: 16px;
+    --r-btn: 16px;
+    --shadow: 0 1px 2px var(--shadow-color), 0 8px 24px var(--shadow-color);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body { height: 100%; }
+
+  body {
+    font-family: "Pretendard Variable", Pretendard, -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    -webkit-font-smoothing: antialiased;
+    word-break: keep-all;
+  }
+
+  button { font: inherit; color: inherit; cursor: pointer; border: 0; background: none; }
+
+  :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+
+  /* ---------- 레이아웃: 왼쪽 고객 / 오른쪽 직원 ---------- */
+  .stage {
+    display: grid;
+    grid-template-columns: 55fr 45fr;
+    grid-template-rows: minmax(0, 1fr);
+    gap: 20px;
+    height: 100vh;
+    min-width: 1200px;
+    padding: 20px;
+  }
+
+  .panel {
+    min-height: 0;
+    border-radius: var(--r-panel);
+    overflow-y: auto;
+    box-shadow: var(--shadow);
+  }
+
+  /* 고객 화면: 스크롤 없이 한 화면에. 예시 영역이 남는 높이를 맡고, 버튼은 맨 아래 */
+  .panel--customer {
+    position: relative;
+    background: var(--surface);
+    padding: 36px 48px 40px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  /* 직원 화면: 본문은 스크롤, 맨 아래 버튼(직원 연결)은 고정 */
+  .panel--staff {
+    background: var(--surface-panel);
+    padding: 32px 36px 28px;
+    border: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .panel--staff > .panel-head { margin-bottom: 6px; }
+  .staff-body {
+    flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 14px 0 16px;
+    /* 스크롤될 때 내용이 위(상담 중)·아래(직원 연결 버튼)에 딱 붙지 않고 살짝 흐려지며 사라짐 */
+    --fade: linear-gradient(to bottom, transparent 0, black 14px, black calc(100% - 14px), transparent 100%);
+    -webkit-mask-image: var(--fade);
+    mask-image: var(--fade);
+  }
+  .staff-body > .box:first-child { margin-top: 0; }
+  .btn-secondary.btn-staff,
+  .btn-primary.btn-staff { flex: none; margin-top: 10px; height: 60px; font-size: 20px; }
+
+  #customer .panel-head { min-height: 48px; }   /* 오른쪽 버튼이 없는 화면(11)도 높이를 같게 */
+  .panel-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+  }
+
+  .eyebrow {
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--text-sub);
+    letter-spacing: -0.01em;
+  }
+
+  /* ---------- 고객 패널 ---------- */
+  .head-left { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; }
+
+  .steps { display: flex; align-items: center; gap: 4px; list-style: none; }
+  .steps li {
+    font-size: 15px;
+    font-weight: 500;
+    color: var(--text-sub);
+    padding: 7px 14px;
+    border-radius: 999px;
+  }
+  .steps li[aria-current="step"] {
+    background: var(--accent);
+    color: var(--on-accent);
+    font-weight: 700;
+  }
+  .steps .sep { padding: 0; color: var(--arrow); }
+
+  .btn-outline {
+    height: 48px;
+    padding: 0 22px;
+    border-radius: 999px;
+    border: 1.5px solid var(--text);
+    background: var(--surface);
+    font-size: 17px;
+    font-weight: 700;
+    transition: background .15s;
+  }
+  .btn-outline:hover { background: var(--surface-soft); }
+
+  .title {
+    margin-top: 32px;
+    font-size: clamp(30px, 2.8vw, 40px); /* 좁은 화면에서도 제목이 한 줄에 */
+    font-weight: 800;
+    line-height: 1.25;
+    letter-spacing: -0.035em;
+  }
+
+  .video {
+    margin-top: 24px;
+    flex: 1 1 0;
+    min-height: 120px;
+    border-radius: 20px;
+    background: var(--surface-soft);
+    border: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 18px;
+  }
+  .video-label {
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--text-sub);
+    letter-spacing: 0.02em;
+  }
+  .video-seq { display: flex; align-items: center; gap: 14px; }
+  .video-seq .word {
+    font-size: 22px;
+    font-weight: 600;
+    color: var(--text-chip);
+    padding: 12px 22px;
+    border-radius: 999px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    transition: background .35s, color .35s, border-color .35s;
+  }
+  .video-seq .word.is-on {
+    background: var(--accent);
+    border-color: transparent;
+    color: var(--on-accent);
+  }
+  .video-seq .arrow { font-size: 20px; color: var(--arrow); }
+
+  .tips {
+    list-style: none;
+    margin: 28px 0;
+    display: grid;
+    gap: 4px;
+  }
+  .tips li {
+    position: relative;
+    padding-left: 20px;
+    font-size: 20px;
+    line-height: 1.45;
+    color: var(--text-body);
+  }
+  .tips li::before {
+    content: "";
+    position: absolute;
+    left: 2px; top: .62em;
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    background: var(--text-body);
+  }
+
+  .btn-primary {
+    flex: none;
+    width: 100%;
+    height: 80px;
+    border-radius: var(--r-btn);
+    background: var(--accent);
+    color: var(--on-accent);
+    font-size: 24px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    transition: transform .1s, filter .15s;
+  }
+  .btn-primary:hover { filter: brightness(1.12); }
+  .btn-primary:active { transform: scale(.99); }
+
+  /* 02: 카메라 + 안내 + 버튼 두 개 */
+  .cam {
+    position: relative;
+    margin-top: 24px;
+    flex: 1 1 0;
+    min-height: 120px;
+    border-radius: 20px;
+    background: var(--surface-soft);
+    border: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+  }
+  /* 카메라에 몸이 잘려 보일 때 오른쪽 위에 뜨는 연한 안내 (02, A5, 수어로 답하기 공통) */
+  .pose-hint {
+    position: absolute; top: 36px; right: 40px; z-index: 2;
+    max-width: 62%;
+    text-align: right;
+    font-size: 17px; font-weight: 600; line-height: 1.45;
+    color: var(--text-sub);
+    opacity: 0; transition: opacity .25s;
+    pointer-events: none;
+  }
+  .pose-hint.is-on { opacity: .9; }
+  .cam-mini { position: relative; }
+  .cam-mini .pose-hint { top: 8px; right: 12px; max-width: 80%; font-size: 13px; color: var(--surface); }
+  .cam-frame {
+    width: 100%; height: 100%;
+    border-radius: 14px;
+    border: 2px dashed var(--border-strong);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 18px;
+    font-weight: 500;
+    color: var(--text-sub);
+  }
+
+  .subtitle--retry { color: var(--text) !important; font-weight: 700 !important; }
+  /* 제목 아래 작은 부제목 (테두리 없음) */
+  .subtitle {
+    margin-top: 8px;
+    font-size: 18px;
+    font-weight: 500;
+    line-height: 1.4;
+    color: var(--text-sub);
+  }
+
+  .notice {
+    margin-top: 12px;
+    padding: 14px 22px;
+    border-radius: 14px;
+    background: var(--accent-soft);
+    font-size: 20px;
+    line-height: 1.4;
+    color: var(--accent-text);
+  }
+  /* "손을 내렸어요" 안내: 한 단어를 마쳤을 때만 보임 (자리는 항상 차지해서 화면이 흔들리지 않음) */
+  .notice--strong { font-weight: 700; opacity: 0; transition: opacity .25s; }
+  .notice--strong.is-on { opacity: 1; }
+
+  .ask { margin-top: 20px; padding: 16px 22px; border-radius: 14px; background: var(--surface-soft); font-size: 21px; font-weight: 600; line-height: 1.4; }
+  .ask span { color: var(--text-sub); font-weight: 500; margin-right: 6px; }
+  .notice--bold { font-weight: 700; }
+
+  .chips { margin-top: 12px; min-height: 44px; display: flex; flex-wrap: wrap; gap: 10px; }
+  .chip {
+    height: 44px;
+    padding: 0 20px;
+    border-radius: 999px;
+    border: 1.5px solid var(--text);
+    background: var(--surface);
+    font-size: 18px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+  }
+  .chip--unknown {
+    border-style: dashed;
+    border-color: var(--text-sub);
+    color: var(--text-sub);
+  }
+
+  /* 04: 단어 카드 줄 — 제목 바로 아래에 놓고, 버튼은 맨 아래 */
+  .words {
+    flex: 1 1 0;
+    min-height: 0;
+    margin-top: 20px;
+    display: flex;
+    flex-wrap: wrap;
+    align-content: flex-start;
+    align-items: center;
+    gap: 14px 12px;
+  }
+  .word-card {
+    height: 68px;
+    padding: 0 22px;
+    border-radius: 16px;
+    border: 1.5px solid var(--text);
+    background: var(--surface);
+    font-size: 26px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    display: inline-flex;
+    align-items: center;
+    gap: 12px;
+    transition: background .15s;
+  }
+  .word-card:hover { background: var(--surface-soft); }
+  .word-card svg { width: 26px; height: 26px; }
+  .word-card--unknown {
+    border-style: dashed;
+    border-color: var(--text-sub);
+    background: var(--surface-soft);
+    color: var(--text-sub);
+  }
+  .plus {
+    width: 52px; height: 52px;
+    border-radius: 50%;
+    border: 1.5px dashed var(--text-sub);
+    color: var(--text-sub);
+    font-size: 26px;
+    font-weight: 500;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: background .15s;
+  }
+  .plus:hover { background: var(--surface-soft); }
+  .words + .btn-primary, .word-menu + .btn-primary { margin-top: 20px; }
+  .word-card.is-selected { background: var(--surface-soft); box-shadow: 0 0 0 2px var(--text); }
+
+  /* 팝업(아래에서 올라오는 시트) 공통 — 고객 화면 위에 어두운 막과 함께 */
+  .scrim { position: absolute; inset: 0; background: var(--scrim); z-index: 10; }
+  .sheet {
+    position: absolute; left: 16px; right: 16px; bottom: 16px; z-index: 11;
+    padding: 28px 32px 32px;
+    border-radius: 28px;
+    background: var(--surface);
+    box-shadow: var(--shadow);
+    display: flex; flex-direction: column; gap: 20px;
+  }
+  .sheet-title { font-size: clamp(26px, 2.4vw, 34px); font-weight: 800; letter-spacing: -0.03em; line-height: 1.25; }
+  .sheet .btn-primary { margin-top: 4px; }
+  /* 수어 영상 자리(A2·A3 공통): 어두운 플레이어 모양, 16:9. 실제 영상은 이 칸 안에 들어감 */
+  .ref-video, .cand-video {
+    aspect-ratio: 16 / 9;          /* 영상 비율. 바꾸려면 이 한 줄만 */
+    border-radius: 20px;
+    background: var(--text);
+    color: var(--surface);
+    padding: 0 20px;
+    line-height: 1.5;
+    font-size: 20px;
+    display: flex; align-items: center; justify-content: center; text-align: center;
+    overflow: hidden;
+  }
+  .ref-video { height: clamp(170px, 30vh, 320px); align-self: center; }
+
+  /* B5: 수어 상담사 연결 확인 */
+  .connect-top { display: flex; align-items: center; gap: 22px; }
+  .connect-pic {
+    flex: none; width: 104px; height: 104px; border-radius: 26px;
+    background: var(--surface-soft); color: var(--text-sub);
+    display: flex; align-items: center; justify-content: center;
+  }
+  .connect-pic svg { width: 58px; height: 58px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+
+  /* A7: 용어 팝업 — 수어 영상(위, A2와 같은 16:9 칸) + 쉬운 설명 */
+  .ref-video svg { margin-top: 6px; }
+  /* 알림 칸(A8 영상 없음, B1 카메라 안 켜짐, B3 연결 실패 공통): 느낌표 아이콘 + 굵은 제목 + 한 줄 설명 */
+  .alert { display: flex; align-items: center; gap: 16px; padding: 22px 26px; border-radius: 20px; background: var(--surface-soft); }
+  .alert svg { flex: none; width: 34px; height: 34px; color: var(--text-sub); }
+  .alert-title { font-size: 24px; font-weight: 800; letter-spacing: -0.03em; }
+  .alert-sub { margin-top: 4px; font-size: 19px; color: var(--text-sub); }
+  .alert--spaced { margin-top: 24px; }
+  .cam--off { margin-top: 24px; }
+  .actions.actions--one { grid-template-columns: 1fr; }
+  .actions.actions--bottom { margin-top: auto; }
+  .term-easy-label { font-size: 16px; color: var(--text-sub); }
+  .term-easy-text { margin-top: 4px; font-size: 24px; font-weight: 600; line-height: 1.4; letter-spacing: -0.02em; }
+
+  /* A3: 후보 보기 */
+  .cand-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .cand { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+  .cand-video { width: 100%; padding: 0 8px; font-size: 14px; transition: box-shadow .15s; }
+  .cand-video svg, .ref-video svg { width: 22px; height: 22px; vertical-align: -5px; }
+  .cand-video svg { width: 18px; height: 18px; vertical-align: -4px; }
+  .cand:hover .cand-video { box-shadow: 0 0 0 3px var(--accent); }
+  .cand-cap { font-size: 16px; color: var(--text-sub); display: flex; flex-direction: column; gap: 2px; }
+  .cand-cap b { font-size: 22px; font-weight: 800; color: var(--text); }
+  .sheet-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .sheet-btns .menu-btn { height: 72px; font-size: 20px; padding: 0 12px; line-height: 1.25; }
+  .cam-mini { height: clamp(150px, 24vh, 260px); }
+  .new-word {
+    align-self: flex-start;
+    padding: 8px 18px;
+    border-radius: 999px;
+    border: 1.5px dashed var(--text-sub);
+    color: var(--text-sub);
+    font-size: 18px; font-weight: 600;
+  }
+  .new-word.is-on { border: 1.5px solid var(--text); color: var(--text); font-size: 22px; font-weight: 800; background: var(--surface-soft); }
+  .menu-btn:disabled { opacity: .35; cursor: default; }
+  .menu-btn:disabled:hover { background: var(--surface); filter: none; }
+  .menu-btn.menu-btn--primary:disabled:hover { background: var(--accent); filter: none; }
+  .sheet-text { display: flex; flex-direction: column; gap: 8px; }
+  .sheet-sub { font-size: 20px; color: var(--text-body); line-height: 1.45; }
+  .sheet-btns--3 { grid-template-columns: repeat(3, 1fr); }
+  .menu-btn.menu-btn--primary { background: var(--accent); border-color: transparent; color: var(--on-accent); }
+  .menu-btn.menu-btn--primary:hover { background: var(--accent); filter: brightness(1.12); }
+  .menu-btn--2line { flex-direction: column; gap: 2px !important; }
+  .menu-btn--2line small { font-size: 15px; font-weight: 500; color: var(--text-sub); display: inline-flex; align-items: center; gap: 4px; }
+  .menu-btn--2line small svg { width: 11px !important; height: 11px !important; }
+
+  /* A1: 단어 카드 메뉴 */
+  .word-menu { flex: none; margin-top: 16px; }
+  .word-menu-label { font-size: 18px; color: var(--text-sub); }
+  .word-menu-btns { margin-top: 10px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  .menu-btn {
+    height: 68px;
+    border-radius: var(--r-btn);
+    border: 1.5px solid var(--text);
+    background: var(--surface);
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+    transition: background .15s;
+  }
+  .word-menu-btns .menu-btn { font-size: 20px; gap: 8px; padding: 0 6px; }
+  .menu-btn:hover { background: var(--surface-soft); }
+  .menu-btn svg { width: 22px; height: 22px; }
+  .menu-btn svg:not(.play-icon) { width: 16px; height: 16px; }
+
+  /* 05: 처리 중 — 큰 상태 박스 + 보낸 단어 */
+  .progress {
+    margin-top: 24px;
+    flex: 1 1 0;
+    min-height: 0;
+    border-radius: 20px;
+    background: var(--surface-soft);
+    border: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 24px;
+  }
+  .spinner {
+    width: 72px; height: 72px;
+    border-radius: 50%;
+    border: 7px solid var(--border-strong);
+    border-top-color: var(--accent);
+    animation: spin 1s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .progress-title {
+    margin-top: 22px;
+    font-size: 32px;
+    font-weight: 800;
+    letter-spacing: -0.03em;
+  }
+  .progress-sub { margin-top: 8px; font-size: 20px; color: var(--text-sub); }
+
+  .sent {
+    flex: none;
+    margin-top: 16px;
+    padding: 18px 24px;
+    border-radius: 16px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+  }
+  .sent-label { font-size: 14px; font-weight: 500; color: var(--text-sub); }
+  .sent-words { margin-top: 4px; font-size: 22px; line-height: 1.4; color: var(--text); }
+
+  /* 07·08·09: 안내 화면 — 큰 테두리 상자 없이 열어 두고, 고르는 버튼은 맨 아래에 고정.
+     그림은 크게 가운데에, 요소 사이는 넉넉하게 띄움 */
+  .guide {
+    margin-top: 24px;
+    flex: 1 1 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 32px;
+  }
+  .guide-main {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    text-align: center;
+    gap: 28px;
+  }
+  .guide-body { flex: none; padding-bottom: 8px; }
+  .id-top { display: flex; flex-direction: column; align-items: center; gap: 40px; }
+  .id-pic {
+    flex: none;
+    width: 260px; height: 260px;
+    border-radius: 36px;
+    background: var(--surface-soft);
+    color: var(--text-sub);
+    display: flex; align-items: center; justify-content: center;
+  }
+  .id-pic svg { width: 136px; height: 136px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+  .id-title {
+    font-size: clamp(32px, 3.2vw, 46px);
+    font-weight: 800;
+    line-height: 1.25;
+    letter-spacing: -0.035em;
+  }
+  .signs.signs--left { justify-content: flex-start; }
+  .signs { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; }
+
+  /* 08: 은행 카드 모양 선택 타일 (색은 작은 칩 모양 하나뿐) */
+  .card-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  .card-tile {
+    text-align: left;
+    min-height: 168px;
+    padding: 26px 30px;
+    border-radius: 24px;
+    border: 1.5px solid var(--border-strong);
+    background: var(--surface);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    transition: border-color .15s, box-shadow .15s;
+  }
+  .card-tile:hover { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  .card-tile-top { display: flex; align-items: center; gap: 12px; font-size: 22px; font-weight: 700; color: var(--text-body); }
+  .card-chip { width: 34px; height: 24px; border-radius: 6px; background: var(--accent); }
+  .card-tile-num { font-size: 40px; font-weight: 800; letter-spacing: 0.04em; color: var(--text); }
+
+  /* A6: 그림 버튼 2열 × 3줄, 남는 높이를 나눠 씀 */
+  .pic-tiles { flex: 1; min-height: 0; margin-top: 28px; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: repeat(3, 1fr); gap: 20px; }
+  .pic-tile {
+    display: flex; align-items: center; gap: 22px;
+    padding: 18px 24px;
+    border-radius: 24px;
+    border: 1.5px solid var(--border-strong);
+    background: var(--surface);
+    text-align: left;
+    transition: border-color .15s, box-shadow .15s;
+  }
+  .pic-tile:hover { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  .pic-slot {
+    flex: none; height: 100%; max-height: 110px; aspect-ratio: 1;
+    border-radius: 20px; background: var(--surface-soft); color: var(--text-sub);
+    display: flex; align-items: center; justify-content: center; font-size: 18px;
+  }
+  .pic-name { font-size: 26px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.3; }
+
+  .choices { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  .choices--3 { grid-template-columns: repeat(3, 1fr); }
+  .choice {
+    min-height: 76px;
+    padding: 10px 14px;
+    line-height: 1.3;
+    border-radius: var(--r-btn);
+    border: 1.5px solid var(--text);
+    background: var(--surface);
+    font-size: 24px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    transition: background .15s;
+  }
+  .choice:hover { background: var(--surface-soft); }
+  .choice--primary { background: var(--accent); border-color: transparent; color: var(--on-accent); }
+  .choice--primary:hover { background: var(--accent); filter: brightness(1.12); }
+  .my-cards { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 8px 32px; font-size: 22px; font-weight: 500; }
+  .btn-play {
+    height: 52px;
+    padding: 0 22px;
+    border-radius: 999px;
+    border: 1.5px solid var(--text);
+    background: var(--surface);
+    font-size: 20px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    transition: background .15s;
+  }
+  .btn-play:hover { background: var(--surface-soft); }
+  .btn-play svg { width: 23px; height: 23px; }
+  .meaning { font-size: 20px; color: var(--text-sub); }
+  .term {
+    margin-left: 6px;
+    font-weight: 700;
+    color: var(--text);
+    text-decoration: underline;
+    text-underline-offset: 5px;
+    text-decoration-thickness: 2px;
+  }
+  .todo { padding: 22px 28px; border-radius: 20px; background: var(--surface-soft); }
+  .todo-label { font-size: 16px; color: var(--text-sub); }
+  .todo-text { margin-top: 6px; font-size: 26px; line-height: 1.45; color: var(--text); }
+  @media (max-height: 820px) {
+    .sheet { padding: 20px 24px 24px; gap: 14px; }
+    .ref-video { height: 180px; }
+    .cam-mini { height: 130px; }
+    .sheet-btns .menu-btn { height: 64px; }
+    .guide { margin-top: 14px; gap: 16px; }
+    .guide-main { gap: 16px; }
+    .guide-body { padding-bottom: 0; }
+    .id-top { gap: 20px; }
+    .id-pic { width: 150px; height: 150px; border-radius: 28px; }
+    .id-pic svg { width: 80px; height: 80px; }
+    .id-title { font-size: 34px; }
+    .card-tiles, .choices { gap: 16px; }
+    .card-tile { min-height: 116px; padding: 16px 22px; }
+    .card-tile-num { font-size: 32px; }
+    .todo { padding: 16px 22px; }
+    .todo-text { font-size: 22px; }
+  }
+
+  .actions {
+    flex: none;
+    margin-top: 16px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+  }
+  .actions .btn-primary,
+  .btn-secondary { height: 72px; font-size: 22px; }
+  .btn-secondary {
+    width: 100%;
+    border-radius: var(--r-btn);
+    border: 1.5px solid var(--text);
+    background: var(--surface);
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    transition: background .15s;
+  }
+  .btn-secondary:hover { background: var(--surface-soft); }
+
+  /* 낮은 화면(노트북 등): 위아래 여백을 줄여 웹캠·예시 영역을 더 크게 */
+  @media (max-height: 820px) {
+    .panel--customer { padding: 26px 40px 30px; }
+    .title { margin-top: 18px; }
+    .video, .cam { margin-top: 14px; }
+    .cam { padding: 12px; }
+    .subtitle { margin-top: 6px; font-size: 16px; }
+    .notice { margin-top: 8px; padding: 10px 20px; font-size: 18px; }
+    .chips { margin-top: 8px; min-height: 40px; }
+    .chip { height: 40px; font-size: 17px; }
+    .actions { margin-top: 12px; }
+    .actions .btn-primary, .btn-secondary { height: 64px; font-size: 21px; }
+    .tips { margin: 20px 0; }
+    .btn-primary { height: 72px; }
+  }
+
+  /* ---------- 직원 패널 ---------- */
+  .status {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    height: 36px;
+    padding: 0 16px;
+    border-radius: 999px;
+    background: var(--accent-soft);
+    color: var(--accent-text);
+    font-size: 15px;
+    font-weight: 600;
+  }
+  .status::before {
+    content: "";
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: var(--accent);
+  }
+
+  .box {
+    margin-top: 14px;
+    padding: 16px 22px;
+    border-radius: var(--r-card);
+    background: var(--surface);
+    border: 1px solid var(--border);
+  }
+  .box-title { font-size: 17px; font-weight: 700; letter-spacing: -0.01em; }
+  .box-text { margin-top: 4px; font-size: 20px; line-height: 1.45; }
+  .box-sub   { margin-top: 6px; font-size: 14px; font-weight: 500; color: var(--text-sub); }
+
+  .said {
+    margin-top: 14px;
+    display: grid;
+    grid-template-columns: 120px 1fr;
+    align-items: baseline;
+    gap: 10px 16px;
+    padding: 14px 18px;
+    border-radius: 12px;
+    background: var(--surface-soft);
+  }
+  .said dt { font-size: 14px; color: var(--text-sub); }
+  .said dd { font-size: 19px; line-height: 1.5; color: var(--text); }
+  .said dd.is-empty { color: var(--text-wait); }
+  .said dd.is-strong { font-weight: 700; }
+
+  .cards {
+    margin-top: 14px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  .card {
+    text-align: left;
+    min-height: 84px;
+    padding: 14px 16px;
+    border-radius: 14px;
+    background: var(--surface);
+    border: 1.5px solid var(--border-strong);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    transition: border-color .15s, background .15s;
+  }
+  .card:hover { border-color: var(--text); }
+  .card--recommend { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  .card--sent { background: var(--surface-soft); }
+  .box-sub--group { margin-top: 22px; }
+  .card-code { font-size: 15px; font-weight: 700; color: var(--accent); }
+  .card-text { font-size: 17px; line-height: 1.5; font-weight: 500; color: var(--text); }
+</style>
+</head>
+<body>
+  <main class="stage">
+    <section class="panel panel--customer" id="customer" aria-label="고객 화면"></section>
+    <section class="panel panel--staff" id="staff" aria-label="직원 화면"></section>
+  </main>
+
+<script>
+/* =========================================================
+   예시 데이터 — 나중에 서버 응답으로 바꿀 부분
+   ========================================================= */
+const MOCK = {
+  counter: '창구 3번',
+  steps: ['첫 마디', '본인 확인', '대화', '마무리'],
+  exampleVideo: ['어제', '카드', '잃어버리다'],
+  firstWords: null, // 고객이 시작하기 전에는 비어 있음
+  unknownWord: '알 수 없는 단어',
+  // 첫 입력에서 연달아 이만큼 인식에 실패하면 그림 버튼 화면(A6)으로 바꿈 (정확도를 보고 조절)
+  failLimit: 3,
+  failNotes: ['', '알아듣지 못했어요. 한 번 더 해 주세요', '아직 알아듣지 못했어요. 조금 더 천천히, 팔 길이만큼 떨어져서 해 주세요'],
+  // A6: 그림 버튼 6개 (그림 파일은 나중에 들어감)
+  //   scenario: 고르면 정해지는 시나리오 / go: 이동할 화면 (시연 범위 밖은 수어 상담사 연결 B5로)
+  pictureChoices: [
+    { label: '카드 잃어버림',    scenario: 'S1', go: '07' },
+    { label: '돈 잘못 보냄',     go: 'B5' },
+    { label: '앱에서 송금 막힘', scenario: 'S3', go: 'S3-2' },
+    { label: '환전',             go: 'B5' },
+    { label: '적금 깨기',        scenario: 'S5', go: '07' },
+    { label: '새 통장',          go: 'B5' },
+  ],
+  // 02에서 "인식되는" 예시 단어는 이 시나리오의 words를 씀 (실제 시나리오는 아래 규칙이 단어를 보고 정함)
+  demoScenario: 'S1',
+  // 시나리오를 못 정했을 때 직원 패널에 보이는 문장과 "아직 확인할 것" (서버가 보내 줌)
+  unsure: {
+    pay:     { sentence: '돈을 보내고 싶어요.',        todo: '지금 보내려는지 · 이미 보낸 돈 문제인지' },   // [보내다]가 있을 때
+    mistake: { sentence: '돈을 잘못 보냈어요.',          todo: '수어 상담사와 이야기해야 해요' },               // 착오송금(시연 범위 밖)
+    other:   { sentence: '문장 생성에 실패했어요',        todo: '무슨 일로 오셨는지' },
+  },
+  // id: 화면 이동 규칙에서 쓰는 이름 / label: 화면에 보이는 이름
+  commonCards: [
+    { id: '공통-1', label: '신분증 요청', text: '신분증을 보여 주세요.' },
+    { id: '공통-2', label: '상담사 연결', text: '수어 상담사에게 연결할게요.' },
+    { id: '공통-3', label: '송금 확인',   text: '지금 돈을 보내려는 건가요, 이미 보낸 돈에 문제가 있나요?' },
+  ],
+  // 07: 직원이 보낸 카드(공통-1)에 맞춰 고객 화면에 나오는 안내
+  idScreen: {
+    signs: ['보여주다'],
+    term: '본인확인',
+    todo: '신분증을 직원에게 보여 주세요. 누를 것은 없어요.',
+  },
+  // B4: 용건 확인(공통-3). 첫 마디가 "돈을 보내요"처럼 뜻이 갈릴 때 직원이 보내는 질문
+  //   sentence/words/todo는 직원 패널에 보이는 임시 값(서버가 보내 줌)
+  moneyCheck: {
+    signs: ['지금', '보내다'],
+    // [지금 보낼래요] → 이체한도(S3) 시나리오(아직 없음, 지금은 신분증으로 이동)
+    // [이미 보낸 돈에 문제가 있어요] → 착오송금(S2)은 시연 범위 밖이라 수어 상담사 연결로 이어줌
+    now: '지금 보낼래요',
+    problem: '이미 보낸 돈에 문제가 있어요',
+    neither: '둘 다 아니에요',
+    sentence: '돈을 보내요.',
+    words: '돈 / 보내다',
+    todo: '지금 보내려는지, 이미 보낸 돈 문제인지',
+  },
+  // B1·B3: 오류 화면 문구
+  cameraOff: { title: '카메라가 켜지지 않아요', sub: '직원이 도와드릴게요.', retry: '다시 시도',
+               staffSaid: '고객 태블릿의 카메라가 켜지지 않아요. 카메라 연결을 확인해 주세요.' },
+  linkLost:  { title: '연결이 끊겼어요', sub: '말한 단어는 그대로 있어요. 다시 보내 주세요.', retry: '다시 보내기',
+               staffSaid: '고객과 연결이 끊겼어요. 다시 보내기를 기다리고 있어요.' },
+  // B5·B6: 수어 상담사 연결 (공통-2 카드 문구와 같음)
+  connect: {
+    title: '수어 상담사에게 연결할게요.',
+    signs: ['직원', '연결'],
+    yes: '연결할게요',
+    waitTitle: '수어 상담사와 연결하고 있어요',
+    waitSub: '지금까지 말한 단어와 고른 값도 같이 보냈어요.',
+    interpreter: '요청함',
+    sentInfo: '인식 단어 · LLM 문장 · 버튼·키패드 값 · 대화 기록',
+  },
+  // A7: 뜻 보기 사전 (서버가 용어마다 핵심 수어·쉬운 풀이·그림을 보내 줌)
+  //   signs: 핵심 수어(영상 자리에 "카드 + 정지"처럼 표시) / easy: 쉬운 풀이
+  //   noVideo: true → 수어 영상이 아직 없는 용어(A8 영상 없음 모양으로 뜸). 서버가 "영상 없음"을 알려 주는 값
+  terms: {
+    '본인확인': { signs: ['본인', '확인'],       easy: '신분증을 보고 고객님 본인이 맞는지 확인하는 것이에요.' },
+    '분실신고': { noVideo: true, signs: ['잃어버리다', '신고'], easy: '카드를 잃어버렸다고 은행이나 카드사에 알리는 것이에요.' },
+    '사용 정지': { signs: ['카드', '정지'],      easy: '그 카드를 쓸 수 없게 막는 것이에요.' },
+    '재발급':   { signs: ['새롭다', '만들다'],   easy: '쓰던 카드 대신 새 카드를 받는 것이에요.' },
+  },
+  // A3: 인식이 헷갈린 단어마다 서버(후보 모델)가 앞뒤 단어 맥락·유사도로 골라 보내 주는 후보 2개(2등·3등).
+  //     화면에는 "지금 단어 + 후보 2개" = 3개가 떠요
+  candidates: {
+    '카드':       ['통장', '현금'],
+    '잃어버리다': ['분실', '도난'],
+    '막히다':     ['정지', '해지'],
+    '원하다':     ['필요', '신청'],
+  },
+  // 위 표에 없는 단어(예: 직접 + 로 넣은 단어)용 임시 후보 목록. 실제로는 서버가 단어마다 2등·3등 후보를 보내 줌
+  candidatePool: ['통장', '현금', '분실', '도난', '정지', '해지', '필요', '신청'],
+  // 카메라 안내: 화면에 다 나와야 하는 몸의 부분 이름 (서버가 보내는 부분 이름 → 화면에 보이는 말)
+  bodyParts: {
+    leftShoulder: '왼쪽 어깨',   rightShoulder: '오른쪽 어깨',
+    leftElbow:    '왼쪽 팔꿈치', rightElbow:    '오른쪽 팔꿈치',
+    leftWrist:    '왼쪽 손목',   rightWrist:    '오른쪽 손목',
+    leftHand:     '왼손',        rightHand:     '오른손',
+  },
+  // A5: 다시 찍을 때 차례로 "인식되는" 단어(임시). 나중에 서버가 보내 주는 값으로 바뀜
+  newWords: ['정지', '해지', '신청'],
+  // A2: 기준 수어 영상이 들어갈 자리의 안내 문구(영상은 서버가 보내 줌)
+  refVideoLabel: '기준 수어 영상 (내 영상 아님)',
+};
+
+/* =========================================================
+   화면 이동
+   ========================================================= */
+const state = { screen: '01', scenario: null, cls: null, returnTo: null, chosenCard: 'check', wantsNewCard: true, wordIndex: null, slot: null, slotMode: 'insert', newWord: null, base: null, failCount: 0, answerFail: 0, picked: null, term: null, videoWord: null, videoFrom: null };  // chosenCard: 08에서 고른 카드 / wantsNewCard: 10에서 고른 답
+
+function go(screen) {
+  if (!SCREENS[screen]) {
+    console.info(`[이동] ${state.screen} → ${screen} (아직 만들지 않은 화면)`);
+    return;
+  }
+  if (screen === '02' && (state.screen === '01' || state.screen === '11')) {   // 새 상담
+    resetConsult();
+  }
+  if (screen === '05' && state.screen === '04') applyClassification();
+  const owner = ownerOf(screen);   // 어느 시나리오의 화면으로 들어가면 그 시나리오로 맞춤
+  if (owner && owner !== state.scenario) state.scenario = owner;
+  // 첫 입력에서 알아들은 단어가 하나도 없으면 "인식 실패"로 세어서,
+  // 연달아 MOCK.failLimit번 실패하면 그림 버튼 화면(A6)으로 넘김. 성공하면 횟수는 0으로 돌아감
+  if (screen === 'C1' && state.screen !== 'C1') state.answerFail = 0;
+  if (screen === '04' && (state.screen === '02' || state.screen === '03')) {
+    if (captured.some(w => w !== null)) state.failCount = 0;
+    else { state.failCount++; screen = state.failCount >= MOCK.failLimit ? 'A6' : '02'; }
+  }
+  // 팝업은 원래 화면 위에 뜨므로, 처음 열 때 어떤 화면 위인지 기억(닫으면 거기로 돌아감)
+  if (SCREENS[screen].popup && !SCREENS[state.screen].popup) state.base = SCREENS[screen].base || state.screen;
+  state.screen = screen;
+  render();
+}
+
+/* =========================================================
+   공통 조각
+   ========================================================= */
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+
+const chipHTML = w => w === null
+  ? `<span class="chip chip--unknown">? ${esc(MOCK.unknownWord)}</span>`
+  : `<span class="chip">${esc(w)}</span>`;
+
+function stepsHTML(current) {
+  return `<ol class="steps">` + MOCK.steps.map((s, i) =>
+    (i ? `<li class="sep" aria-hidden="true">·</li>` : '') +
+    `<li${s === current ? ' aria-current="step"' : ''}>${esc(s)}</li>`
+  ).join('') + `</ol>`;
+}
+
+function customerHead(current, { staffBtn = true } = {}) {
+  return `
+    <header class="panel-head">
+      <div class="head-left">
+        <span class="eyebrow">고객 패널</span>
+        ${stepsHTML(current)}
+      </div>
+      ${staffBtn ? `<button class="btn-outline" data-go="B5">수어 상담사 연결</button>` : ''}
+    </header>`;
+}
+
+function staffHead(status) {
+  return `
+    <header class="panel-head">
+      <span class="eyebrow">직원 패널 · ${esc(MOCK.counter)}</span>
+      <span class="status">${esc(status)}</span>
+    </header>`;
+}
+
+/* 직원 패널 공통 틀: 상태 + 고객이 말한 것 + 응답 카드
+   - said: 한 줄짜리 "고객이 말한 내용" / rows: 여러 줄 [[이름, 내용, 굵게?], ...]
+   - groups: 응답 카드 묶음 [{ title, cards }] (기본: 공통 카드)
+   - recommend: 지금 추천하는 카드 id / footer: 맨 아래 고정 버튼 */
+function staffPanel({ status, said, waiting = false, rows = null, groups = null, recommend = null, sent = [], extra = '', footer = '' }) {
+  const lines = rows ?? [['고객이 말한 내용', said, false, waiting]];
+  const sets = groups ?? [{ title: '공통 카드', cards: MOCK.commonCards }];
+  const cardHTML = c => {
+    const mark = c.id === recommend ? ' · 추천' : sent.includes(c.id) ? ' · 보냄' : '';
+    const cls = c.id === recommend ? ' card--recommend' : sent.includes(c.id) ? ' card--sent' : '';
+    return `
+    <button class="card${cls}" data-card="${esc(c.id)}">
+      <span class="card-code">${esc(c.label)}${mark}</span>
+      <span class="card-text">${esc(c.text)}</span>
+    </button>`;
+  };
+  return `
+    ${staffHead(status)}
+    <div class="staff-body">
+      <section class="box">
+        <h2 class="box-title">고객이 말한 것</h2>
+        <dl class="said">
+          ${lines.map(([name, value, strong, empty]) => `
+            <dt>${esc(name)}</dt>
+            <dd class="${strong ? 'is-strong' : ''} ${empty ? 'is-empty' : ''}">${esc(value)}</dd>`).join('')}
+        </dl>
+      </section>
+
+      ${extra}
+
+      <section class="box">
+        <h2 class="box-title">응답 카드</h2>
+        ${sets.map((g, i) => `
+          <p class="box-sub${i ? ' box-sub--group' : ''}">${esc(g.title)}</p>
+          <div class="cards">${g.cards.map(cardHTML).join('')}</div>`).join('')}
+      </section>
+    </div>
+    ${footer}`;
+}
+
+/* 직원 06 이후 화면에서 같이 쓰는 "고객이 말한 것" 요약 3줄과 카드 묶음 */
+const summaryRows = (opts = {}) => {
+  const sc = scn(), cls = state.cls;
+  const todo = opts.todo ?? (sc ? sc.todo : cls?.todo ?? MOCK.unsure.other.todo);
+  const spoken = state.picked
+    ? [['고객이 고른 그림', state.picked, true], ['인식 단어', '수어는 알아듣지 못했어요']]
+    : [['LLM 문장', `“${sc ? sc.llmSentence : cls?.sentence ?? MOCK.unsure.other.sentence}”`, true], ['인식 단어', captured.map(w => w ?? `[${MOCK.unknownWord}]`).join(' / ')]];
+  return [
+    ...spoken,
+    ...(opts.withChoice ? [['버튼·키패드 값', sc.choiceText(opts)]] : []),
+    ['아직 확인할 것', todo],
+  ];
+};
+/* 지금 진행 중인 시나리오 (아직 못 정했으면 null) / 02에서 예시 단어를 보여 줄 시나리오 */
+const scn = () => SCENARIOS[state.scenario] ?? null;
+const demoScn = () => SCENARIOS[MOCK.demoScenario] ?? SCENARIOS.S1;
+/* 화면 이름이 어느 시나리오의 안내 화면인지 */
+const ownerOf = id => Object.keys(SCENARIOS).find(k => id in SCENARIOS[k].steps);
+
+/* 시나리오 고르기: 인식된 단어를 위에서부터 보고 처음 맞는 줄을 적용 (나중에는 서버가 정해서 보내 줌)
+   key: 시나리오 / recommend: 06에서 추천할 카드 / sentence·todo: 시나리오를 못 정했을 때 직원 패널에 보일 말 */
+function classify(words) {
+  const has = w => words.includes(w);
+  if (has('카드'))                    return { key: 'S1', recommend: '공통-1' };
+  if (has('적금'))                    return { key: 'S5', recommend: '공통-1' };
+  if (has('잘못') && has('보내다'))   return { key: null, recommend: '공통-2', ...MOCK.unsure.mistake };
+  if (has('보내다') && has('막히다')) return { key: 'S3', recommend: 'S3-2' };
+  if (has('보내다'))                  return { key: null, recommend: '공통-3', ...MOCK.unsure.pay };
+  return { key: null, recommend: null, ...MOCK.unsure.other };
+}
+/* 04에서 [다 맞아요 (보내기)]를 누르면, 고친 단어까지 포함한 최종 단어로 시나리오를 정함 */
+function applyClassification() {
+  state.cls = classify(captured.filter(w => w !== null));
+  state.scenario = SCENARIOS[state.cls.key] ? state.cls.key : null;   // 아직 만들지 않은 시나리오는 "모름"으로 둠
+}
+/* 새 상담이 시작될 때 고객이 고른 값을 모두 비움 */
+function resetConsult() {
+  captured = [];
+  Object.assign(state, { scenario: null, cls: null, failCount: 0, answerFail: 0, picked: null, chosenCard: 'check', wantsNewCard: true });
+}
+
+/* 08·09 직원 화면에서 보이는 "고객 카드" 박스 */
+const myCardsBox = () => `
+  <section class="box">
+    <h2 class="box-title">고객 카드 · 본인 확인 뒤 자동으로 떠요</h2>
+    <p class="my-cards">${scn().myCards.map(c => `<span>${esc(c.name)} ··${esc(c.last)}</span>`).join('')}</p>
+  </section>`;
+const cardGroups = () => [
+  { title: '공통 카드', cards: MOCK.commonCards },
+  ...(scn() ? [{ title: scn().groupTitle, cards: scn().cards }] : []),   // 시나리오가 정해지기 전에는 공통 카드만
+];
+
+/* 고객 화면 07·08: 직원이 보낸 안내 카드 (그림 + 제목 + 수어 버튼 + 뜻 보기 + 아래 내용) */
+const GUIDE_ICONS = {
+  id: `<rect x="6" y="14" width="52" height="36" rx="6"/><circle cx="22" cy="30" r="6"/>
+       <path d="M12 44c1-6 5-9 10-9s9 3 10 9"/><path d="M38 27h14M38 35h10"/>`,
+  card: `<rect x="6" y="14" width="52" height="36" rx="6"/><path d="M6 27h52"/><path d="M14 40h12"/>`,
+  money: `<path d="M12 14h40a6 6 0 016 6v22"/><rect x="4" y="20" width="50" height="32" rx="5"/>
+          <path d="M18 28l4.5 15L29 31l6.5 12L40 28"/><path d="M16 34h26M16 38h26"/>`,
+  connect: `<circle cx="24" cy="22" r="8"/><path d="M8 50c1-10 7-16 16-16s15 6 16 16"/>
+            <path d="M40 12h16a3 3 0 013 3v10a3 3 0 01-3 3h-6l-6 6v-6h-4a3 3 0 01-3-3V15a3 3 0 013-3z"/>`,
+};
+const guideCard = ({ icon, title, signs = [], term = '', body }) => `
+  <section class="guide">
+    <div class="guide-main">
+      <div class="id-top">
+        <div class="id-pic" role="img" aria-label="그림">
+          <svg viewBox="0 0 64 64" aria-hidden="true">${GUIDE_ICONS[icon]}</svg>
+        </div>
+        <h1 class="id-title">${esc(title)}</h1>
+      </div>
+
+      ${signs.length ? `<div class="signs">
+        ${signs.map(s => `
+          <button class="btn-play" data-play="${esc(s)}">
+            ${PLAY_ICON}
+            ${esc(s)}
+          </button>`).join('')}
+      </div>` : ''}
+
+      ${term ? `<p class="meaning">뜻 보기: <button class="term" data-go="A7" data-term="${esc(term)}">${esc(term)}</button></p>` : ''}
+    </div>
+
+    <div class="guide-body">${body}</div>
+  </section>`;
+
+/* 고객 화면 05·06: 보내는 중 / 보냄 (문구만 다름) */
+const sendingCustomer = (title, sub) => `
+  ${customerHead('첫 마디')}
+
+  <section class="progress" role="status" aria-live="polite">
+    <div class="spinner" aria-hidden="true"></div>
+    <p class="progress-title">${esc(title)}</p>
+    <p class="progress-sub">${esc(sub)}</p>
+  </section>
+
+  <section class="sent">
+    <p class="sent-label">보낸 단어</p>
+    <p class="sent-words">${captured.map(w => esc(w ?? MOCK.unknownWord)).join(' / ')}</p>
+  </section>`;
+
+/* =========================================================
+   화면 정의
+   ========================================================= */
+/* 알림 칸 아이콘: 동그라미 안의 느낌표 */
+const ALERT_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 7v6.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="17" r="1.3" fill="currentColor"/></svg>`;
+
+/* 재생 표시: 동그라미 안의 삼각형 (단어 카드·수어 버튼·영상 버튼에서 같이 씀) */
+const PLAY_ICON = `<svg class="play-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M10 8v8l6.5-4z" fill="currentColor"/></svg>`;
+
+/* 04 / A1 고객 화면: 단어 확인. selected = 메뉴가 열린 단어 번호(없으면 04) */
+const wordsScreen = (selected = null) => `
+  ${customerHead('첫 마디')}
+  <h1 class="title">이 단어가 맞나요?</h1>
+
+  <div class="words">
+    ${captured.map((w, i) => `
+      <button class="plus" data-go="A5" data-slot="${i}" aria-label="단어 넣기">+</button>
+      ${w === null
+        ? `<button class="word-card word-card--unknown" data-go="A4" data-word="${i}">? ${esc(MOCK.unknownWord)}</button>`
+        : `<button class="word-card${i === selected ? ' is-selected' : ''}" data-go="${i === selected ? '04' : 'A1'}" data-word="${i}">${esc(w)}
+             ${PLAY_ICON}
+           </button>`}`).join('')}
+    <button class="plus" data-go="A5" data-slot="${captured.length}" aria-label="단어 넣기">+</button>
+  </div>
+
+  ${selected === null ? '' : `
+  <section class="word-menu" aria-label="카드 메뉴">
+    <p class="word-menu-label">‘${esc(captured[selected])}’ 카드 메뉴</p>
+    <div class="word-menu-btns">
+      <button class="menu-btn" data-go="A2">
+        ${PLAY_ICON}영상</button>
+      <button class="menu-btn" data-go="A3">후보 보기</button>
+      <button class="menu-btn" data-go="04" data-delete-word>
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>단어 삭제</button>
+      <button class="menu-btn" data-go="04">닫기</button>
+    </div>
+  </section>`}
+
+  <button class="btn-primary" data-go="05">다 맞아요 (보내기)</button>
+`;
+
+/* =========================================================
+   시나리오별 예시 데이터와 안내 화면 (S1 카드 분실 / 이후 S3·S5 추가)
+   - 시나리오마다 다른 것: 첫 마디 문장·단어, 직원 응답 카드, 단계별 고객 화면
+   - cards: 직원 화면의 "추천 카드" / steps: 카드를 보냈을 때 고객 화면에 뜨는 안내 화면(화면 이름 → 모양)
+   - rules: 직원이 카드를 누르면 어느 화면으로 가는지 { 지금 화면: { 카드 id: 다음 화면 } }
+   ========================================================= */
+const SCENARIOS = {};
+const val = v => typeof v === 'function' ? v() : v;   // 값이거나, 그때그때 계산하는 함수
+
+SCENARIOS.S1 = (() => {
+  const cards = [
+    { id: 'S1-3', label: '카드 선택 요청', text: '잃어버린 카드를 골라 주세요.' },
+    { id: 'S1-4', label: '카드 정지 제안', text: '이 카드를 못 쓰게 멈춰 드릴까요?' },
+    { id: 'S1-5', label: '새 카드 확인',   text: '카드를 멈췄어요. 새 카드도 필요하세요?' },
+    { id: 'S1-6', label: '새 카드 전달',   text: '새 카드를 원하신다고 직원에게 전달했어요.' },
+    { id: 'S1-7', label: '마무리 인사',    text: '카드를 멈췄어요. 이용해 주셔서 감사합니다.' },  // 새 카드가 필요 없을 때
+  ];
+  // 08: 고객이 가진 카드(본인 확인 뒤 서버가 보내 줌)
+  const myCards = [
+    { id: 'check',  name: '체크카드', last: '1234' },
+    { id: 'credit', name: '신용카드', last: '5678' },
+  ];
+  const pick = { signs: ['카드', '고르다'], term: '분실신고' };
+  const stop = {
+    signs: ['카드', '정지', '맞다'], term: '사용 정지',
+    yes: '네, 이 카드를 멈춰 주세요', no: '아니요, 다시 고를게요',
+    todo: '정지 요청 여부 · 새 카드도 만들지',
+  };
+  const newCard = { signs: ['새롭다', '카드', '필요'], term: '재발급', yes: '예', no: '아니요', todo: '새 카드도 만들지' };
+  const end = { signs: ['카드', '직원', '전달'], term: '재발급', done: '알겠어요', more: '더 물어볼래요', todo: '없음' };
+
+  return {
+    label: '카드 분실',
+    groupTitle: 'S1 추천 카드',
+    // 06: 서버(LLM)가 만들어 보내 주는 값
+    llmSentence: '카드를 잃어버렸어요. 카드를 정지하고 싶어요.',
+    todo: '어떤 카드인지 · 새 카드도 만들지',
+    // 02에서 차례로 인식되는 수어(임시). null = 인식하지 못한 수어 → "알 수 없는 단어"로 표시
+    words: ['카드', '잃어버리다', '막히다', '원하다', null],
+    cards, myCards,
+    firstStep: '08',   // 신분증(07) 다음 화면
+    rules: {
+      '08': { 'S1-4': '09' },
+      '09': { 'S1-5': '10' },
+      '10': { 'S1-6': '11', 'S1-7': '11' },
+      'C1': { 'S1-6': '11', 'S1-7': '11' },
+    },
+    // 직원 화면 "버튼·키패드 값" 줄
+    choiceText: ({ stopped, newCard: asked }) => {
+      const mine = myCards.find(c => c.id === state.chosenCard);
+      return `고른 카드: ${mine.name} (끝자리 ${mine.last})${stopped ? ' · 정지 요청: 네' : ''}${asked ? ` · 새 카드: ${state.wantsNewCard ? '예' : '아니요'}` : ''}`;
+    },
+    // 직원이 카드를 눌렀을 때 고객 답을 미리 정해야 하는 경우
+    onCard: (screen, id) => { if (screen === '10' || screen === 'C1') state.wantsNewCard = id === 'S1-6'; },
+    // 수어로 답하기(C1): 질문, 예시 답(임시), 답을 마친 뒤 가는 화면, 연달아 실패하면 돌아갈 화면, 직원이 이미 보낸 카드
+    c1: {
+      question: cards[2].text, todo: newCard.todo,
+      words: ['새롭다', '카드'],
+      next: '11', failBack: '10',
+      sent: ['공통-1', 'S1-3', 'S1-4', 'S1-5'],
+      // 답 단어에 "아니다/멈추다"가 있으면 아니요 (임시 규칙, 실제로는 서버가 뜻을 알려 줌)
+      onDone: words => { state.wantsNewCard = !words.some(w => ['아니다', '멈추다'].includes(w)); },
+    },
+    steps: {
+      '08': {
+        head: '대화', icon: 'card', title: cards[0].text, signs: pick.signs, term: pick.term,
+        body: () => `<div class="card-tiles">
+                 ${myCards.map(c => `
+                   <button class="card-tile" data-go="09" data-my-card="${esc(c.id)}">
+                     <span class="card-tile-top"><i class="card-chip" aria-hidden="true"></i>${esc(c.name)}</span>
+                     <span class="card-tile-num">··${esc(c.last)}</span>
+                   </button>`).join('')}
+               </div>`,
+        status: '고객 답 기다림', summary: {}, sent: ['공통-1', 'S1-3'], extra: myCardsBox,
+      },
+      '09': {
+        head: '대화', icon: 'card', title: cards[1].text, signs: stop.signs, term: stop.term,
+        body: () => `<div class="choices">
+                 <button class="choice choice--primary" data-go="10">${esc(stop.yes)}</button>
+                 <button class="choice" data-go="08">${esc(stop.no)}</button>
+               </div>`,
+        status: '고객 답 기다림', summary: { withChoice: true, todo: stop.todo }, sent: ['공통-1', 'S1-3', 'S1-4'],
+      },
+      '10': {
+        head: '대화', icon: 'card', title: cards[2].text, signs: newCard.signs, term: newCard.term,
+        body: () => `<div class="choices">
+               <button class="choice choice--primary" data-go="11" data-new-card="yes">${esc(newCard.yes)}</button>
+               <button class="choice" data-go="11" data-new-card="no">${esc(newCard.no)}</button>
+             </div>`,
+        status: '고객 답 기다림', summary: { withChoice: true, stopped: true, todo: newCard.todo },
+        recommend: 'S1-5', sent: ['공통-1', 'S1-3', 'S1-4'],
+      },
+      '11': {
+        head: '마무리', staffBtn: false, icon: 'card',
+        // 새 카드를 원하면 S1-6 문구와 수어 안내, 원하지 않으면 S1-7 문구만(수어 안내 없음)
+        title: () => state.wantsNewCard ? cards[3].text : cards[4].text,
+        signs: () => state.wantsNewCard ? end.signs : [],
+        term: () => state.wantsNewCard ? end.term : '',
+        body: () => `<div class="choices choices--3">
+               <button class="choice choice--primary" data-go="01">${esc(end.done)}</button>
+               <button class="choice" data-go="02">${esc(end.more)}</button>
+               <button class="choice" data-go="B5">수어 상담사 연결</button>
+             </div>`,
+        status: '상담 중', summary: { withChoice: true, stopped: true, newCard: true, todo: end.todo },
+        sent: () => ['공통-1', 'S1-3', 'S1-4', 'S1-5', state.wantsNewCard ? 'S1-6' : 'S1-7'],
+      },
+    },
+  };
+})();
+
+const STAFF_CONNECT = `<button class="btn-secondary btn-staff" data-go="B6">수어 상담사 연결</button>`;
+
+/* steps에 적힌 대로 안내 화면(고객 + 직원)을 만들어 SCREENS에 넣음 */
+function buildScenarioScreens() {
+  for (const sc of Object.values(SCENARIOS)) {
+    for (const [id, st] of Object.entries(sc.steps)) {
+      SCREENS[id] = {
+        customer: () => `
+          ${customerHead(st.head, { staffBtn: st.staffBtn !== false })}
+          ${guideCard({ icon: st.icon, title: val(st.title), signs: val(st.signs) ?? [], term: val(st.term) ?? '', body: val(st.body) })}
+        `,
+        staff: () => staffPanel({
+          status: st.status,
+          rows: summaryRows(st.summary ?? {}),
+          groups: cardGroups(),
+          recommend: st.recommend,
+          sent: val(st.sent),
+          extra: st.extra ? st.extra() : '',
+          footer: STAFF_CONNECT,
+        }),
+      };
+    }
+    for (const [from, map] of Object.entries(sc.rules)) CARD_RULES[from] = { ...CARD_RULES[from], ...map };
+  }
+}
+
+const SCREENS = {
+  '01': {
+    customer: () => `
+      ${customerHead('첫 마디')}
+      <h1 class="title">무슨 일로 오셨나요? 수어로 알려 주세요</h1>
+
+      <div class="video" role="img" aria-label="예시 영상: ${MOCK.exampleVideo.join(', ')}">
+        <span class="video-label">예시 영상</span>
+        <div class="video-seq">
+          ${MOCK.exampleVideo.map((w, i) =>
+            (i ? `<span class="arrow" aria-hidden="true">→</span>` : '') +
+            `<span class="word${i === 0 ? ' is-on' : ''}">${esc(w)}</span>`
+          ).join('')}
+        </div>
+      </div>
+
+      <ul class="tips">
+        <li>한 단어씩 끊어서 수어해 주세요</li>
+        <li>단어마다 손을 내려 주세요</li>
+        <li>숫자는 나중에 화면 키패드로 넣어요</li>
+      </ul>
+
+      <button class="btn-primary" data-go="02">수어로 상담하기</button>
+    `,
+    staff: () => staffPanel({
+      status: '고객 대기',
+      said: MOCK.firstWords ?? '고객이 시작하면 여기에 첫 마디가 미리 도착해요.',
+      waiting: !MOCK.firstWords,
+    }),
+    mount: startExampleVideo,
+  },
+
+  '02': {
+    customer: () => `
+      ${customerHead('첫 마디')}
+      <h1 class="title">무슨 일로 오셨나요? 수어로 알려 주세요</h1>
+      <p class="subtitle${state.failCount ? ' subtitle--retry' : ''}">${state.failCount ? esc(MOCK.failNotes[Math.min(state.failCount, MOCK.failNotes.length - 1)]) : '팔 길이만큼 떨어져 주세요 · 얼굴 앞이 밝게'}</p>
+
+      <div class="cam" role="img" aria-label="웹캠 영역">
+        <div class="cam-frame">웹캠 영역 + 상반신·두 손 촬영 틀</div>
+        <p class="pose-hint" role="status" aria-live="polite"></p>
+      </div>
+
+      <p class="notice notice--strong" id="hand-note" role="status">손을 내렸어요. 다음 단어를 해 주세요</p>
+
+      <div class="chips" id="chips">${captured.map(chipHTML).join('')}</div>
+
+      <div class="actions">
+        <button class="btn-secondary" data-undo>다시 하기</button>
+        <button class="btn-primary" data-go="04">다 말했어요</button>
+      </div>
+    `,
+    staff: () => staffPanel({
+      status: '고객이 말하는 중',
+      said: '고객이 수어로 말하고 있어요.',
+    }),
+    mount: startCaptureDemo,
+  },
+
+  '03': {
+    customer: () => `
+      ${customerHead('첫 마디')}
+      <h1 class="title">무슨 일로 오셨나요? 수어로 알려 주세요</h1>
+
+      <div class="cam" role="img" aria-label="웹캠 영역">
+        <div class="cam-frame">웹캠 영역</div>
+      </div>
+
+      <p class="notice notice--bold">다 말했으면 아래 버튼을 눌러 주세요</p>
+
+      <div class="chips">
+        ${captured.map(chipHTML).join('')}
+      </div>
+
+      <div class="actions">
+        <button class="btn-secondary" data-undo>다시 하기</button>
+        <button class="btn-primary" data-go="04">다 말했어요</button>
+      </div>
+    `,
+    staff: () => staffPanel({
+      status: '고객이 말하는 중',
+      said: '고객이 수어로 말하고 있어요.',
+    }),
+  },
+
+  '04': {
+    customer: () => wordsScreen(),
+    staff: () => staffPanel({
+      status: '고객이 확인 중',
+      said: '고객이 단어를 확인하고 있어요. 끝나면 문장과 단어가 함께 와요.',
+    }),
+  },
+
+  /* B5: 수어 상담사 연결 확인 팝업 — 누른 화면 위에 뜸 */
+  'B5': {
+    popup: true,
+    sheet: () => `
+      <div class="connect-top">
+        <div class="connect-pic" role="img" aria-label="그림">
+          <svg viewBox="0 0 64 64" aria-hidden="true">${GUIDE_ICONS.connect}</svg>
+        </div>
+        <h2 class="sheet-title">${esc(MOCK.connect.title)}</h2>
+      </div>
+      <div class="signs signs--left">
+        ${MOCK.connect.signs.map(w => `<button class="btn-play" data-play="${esc(w)}">${PLAY_ICON}${esc(w)}</button>`).join('')}
+      </div>
+      <div class="sheet-btns">
+        <button class="menu-btn menu-btn--primary" data-go="B6">${esc(MOCK.connect.yes)}</button>
+        <button class="menu-btn" data-close>닫기</button>
+      </div>`,
+    staff: () => staffPanel({
+      status: '고객이 연결 요청 중',
+      said: '고객이 수어 상담사 연결을 눌렀어요.',
+    }),
+  },
+
+  /* B6: 수어 상담사 연결 중 */
+  'B6': {
+    customer: () => `
+      ${customerHead('마무리')}
+      <section class="progress" role="status" aria-live="polite">
+        <div class="spinner" aria-hidden="true"></div>
+        <p class="progress-title">${esc(MOCK.connect.waitTitle)}</p>
+        <p class="progress-sub">${esc(MOCK.connect.waitSub)}</p>
+      </section>
+      <section class="sent">
+        <p class="sent-label">수어 통역</p>
+        <p class="sent-words">${esc(MOCK.connect.interpreter)}</p>
+      </section>`,
+    staff: () => `
+      ${staffHead('수어 상담사 연결 중')}
+      <div class="staff-body">
+        <section class="box">
+          <p class="box-sub">연결 요청</p>
+          <p class="box-text">수어 상담사에게 넘겼어요. 수어 통역 요청: 예</p>
+        </section>
+        <section class="box">
+          <p class="box-sub">넘긴 정보</p>
+          <p class="box-text">${esc(MOCK.connect.sentInfo)}</p>
+        </section>
+      </div>`,
+  },
+
+  /* A6: 수어를 연달아 못 알아들었을 때 그림 버튼으로 바꾸기 (02·03에서 넘어옴) */
+  'A6': {
+    customer: () => `
+      ${customerHead('첫 마디')}
+      <h1 class="title">수어로 알아듣기 어려워요. 그림으로 골라 주세요.</h1>
+      <div class="pic-tiles">
+        ${MOCK.pictureChoices.map(t => `
+          <button class="pic-tile" data-go="${SCREENS[t.go] ? t.go : '07'}" data-picked="${esc(t.label)}"${t.scenario ? ` data-scenario="${t.scenario}"` : ''}>
+            <span class="pic-slot" aria-hidden="true">그림</span>
+            <span class="pic-name">${esc(t.label)}</span>
+          </button>`).join('')}
+      </div>
+    `,
+    staff: () => staffPanel({
+      status: '고객이 그림으로 고르는 중',
+      said: '수어를 알아듣지 못해서 그림 버튼으로 바꿨어요.',
+    }),
+  },
+
+  /* A7: 뜻 보기(용어 팝업) — 안내 화면(07~11) 위에 뜸 */
+  'A7': {
+    popup: true,
+    sheet: () => {
+      const t = MOCK.terms[state.term];
+      return `
+      <h2 class="sheet-title">${esc(state.term)}</h2>
+      ${t.noVideo
+        ? `<div class="alert" role="status">
+             ${ALERT_ICON}
+             <div>
+               <p class="alert-title">이 말의 수어 영상이 아직 없어요</p>
+               <p class="alert-sub">아래 쉬운 설명을 봐 주세요.</p>
+             </div>
+           </div>`
+        : `<div class="ref-video"><span>[ 핵심 수어: ${t.signs.map(esc).join(' + ')} ]<br>${PLAY_ICON}</span></div>`}
+      <div class="term-easy">
+        <p class="term-easy-label">쉬운 설명</p>
+        <p class="term-easy-text">${esc(t.easy)}</p>
+      </div>
+      <button class="btn-primary" data-close>닫기</button>`;
+    },
+  },
+
+  /* 수어 버튼(▷ 카드 등)을 눌렀을 때 뜨는 영상 팝업 (와이어프레임에는 없음, A2와 같은 모양). 닫으면 누르기 전 화면으로 */
+  'V1': {
+    popup: true,
+    back: () => state.videoFrom,
+    sheet: () => `
+      <h2 class="sheet-title">‘${esc(state.videoWord)}’ 수어</h2>
+      <div class="ref-video"><span>[ 수어 영상: ${esc(state.videoWord)} ]<br>${PLAY_ICON}</span></div>
+      <button class="btn-primary" data-close>닫기</button>`,
+  },
+
+  /* A2: 기준 수어 영상 팝업 — 04 화면 위에 뜸 */
+  'A2': {
+    popup: true,
+    base: '04',
+    back: 'A1',   // 닫으면 카드 메뉴(영상·후보 보기·단어 삭제)로 돌아감
+    sheet: () => `
+      <h2 class="sheet-title">‘${esc(captured[state.wordIndex])}’ 기준 수어</h2>
+      <div class="ref-video"><span>[ ${esc(MOCK.refVideoLabel)} ]</span></div>
+      <button class="btn-primary" data-close>닫기</button>`,
+  },
+
+  /* A5: 단어 더 넣기 팝업 — 04 화면 위에 뜸. 단어를 새로 찍어 그 자리에 넣음 */
+  'A5': {
+    popup: true,
+    base: '04',
+    sheet: () => `
+      <h2 class="sheet-title">${state.slot + 1}번째 자리에 넣을 단어를 해 주세요</h2>
+      <div class="ref-video cam-mini"><span>[ 작은 웹캠 ]</span><p class="pose-hint" role="status" aria-live="polite"></p></div>
+      <p class="new-word" id="newWordChip">[ 새로 찍은 단어가 여기 떠요 ]</p>
+      <div class="sheet-btns sheet-btns--3">
+        <button class="menu-btn" data-retry-word>다시 하기</button>
+        <button class="menu-btn menu-btn--primary" id="newWordOk" data-go="04" data-commit-word disabled>이 단어 넣기</button>
+        <button class="menu-btn" data-go="04">그만두기</button>
+      </div>`,
+    mount: mockNewWord,
+  },
+
+  /* A4: 알 수 없는 단어 팝업 — 04 화면 위에 뜸 */
+  'A4': {
+    popup: true,
+    base: '04',
+    sheet: () => `
+      <div class="sheet-text">
+        <h2 class="sheet-title">동작을 인식하지 못했어요</h2>
+        <p class="sheet-sub">그대로 보내면 직원은 “더 말한 단어가 있다”는 것만 알아요.</p>
+      </div>
+      <div class="sheet-btns sheet-btns--3">
+        <button class="menu-btn" data-go="04" data-delete-word>
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>지우기</button>
+        <button class="menu-btn" data-go="04">그대로 보내기</button>
+        <button class="menu-btn menu-btn--primary" data-go="A5" data-slot="${state.wordIndex}" data-slot-mode="replace">다시 하기</button>
+      </div>`,
+  },
+
+  /* A3: 후보 보기 팝업 — 04 화면 위에 뜸 */
+  'A3': {
+    popup: true,
+    base: '04',
+    back: 'A1',
+    sheet: () => {
+      const word = captured[state.wordIndex];
+      const list = [word, ...candidatesFor(word)];   // 맨 앞 = 지금 인식된 단어(그대로 두기)
+      return `
+      <h2 class="sheet-title">후보 보기 · 이 중에 맞는 단어가 있나요?</h2>
+      <div class="cand-grid">
+        ${list.map((c, i) => `
+          <button class="cand" data-go="04"${i ? ` data-pick="${esc(c)}"` : ''}>
+            <span class="cand-video"><span>[ ${esc(c)} ]<br>기준 수어 영상 ${PLAY_ICON}</span></span>
+            <span class="cand-cap"><b>${esc(c)}</b>${i ? `${i + 1}등 후보` : '지금 단어'}</span>
+          </button>`).join('')}
+      </div>
+      <div class="sheet-btns">
+        <button class="menu-btn menu-btn--2line" data-go="A5" data-delete-word data-slot="${state.wordIndex}">
+          <span>모두 아니에요</span>
+          <small>(<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg> 지우고 + 로 다시 찍기)</small>
+        </button>
+        <button class="menu-btn" data-close>닫기</button>
+      </div>`;
+    },
+  },
+
+  /* A1: 04에서 단어 카드를 눌렀을 때 — 04 화면 그대로, 고른 카드 아래에 카드 메뉴가 열림 */
+  'A1': {
+    customer: () => wordsScreen(state.wordIndex),
+    staff: () => SCREENS['04'].staff(),
+  },
+
+  '05': {
+    customer: () => sendingCustomer('직원에게 보내고 있어요', '잠시만 기다려 주세요.'),
+    staff: () => staffPanel({
+      status: '받는 중',
+      said: '문장을 정리하고 있어요…',
+    }),
+    mount: mockSendFinished,   // 처리가 끝나면 자동으로 06
+  },
+
+  '06': {
+    customer: () => sendingCustomer('직원에게 보냈어요', '직원이 내 상황을 미리 보고 있어요.'),
+    staff: () => staffPanel({
+      status: '상담 중',
+      rows: summaryRows(),
+      groups: cardGroups(),
+      recommend: state.cls?.recommend ?? undefined,   // 단어를 보고 정한 시나리오의 첫 추천 카드
+      footer: `<button class="btn-secondary btn-staff" data-go="B6">수어 상담사 연결</button>`,
+    }),
+  },
+
+  '07': {
+    customer: () => `
+      ${customerHead('본인 확인')}
+      ${guideCard({
+        icon: 'id',
+        title: MOCK.commonCards[0].text,
+        signs: MOCK.idScreen.signs,
+        term: MOCK.idScreen.term,
+        body: `<div class="todo">
+                 <p class="todo-label">고객이 할 일</p>
+                 <p class="todo-text">${esc(MOCK.idScreen.todo)}</p>
+               </div>`,
+      })}
+    `,
+    staff: () => staffPanel({
+      status: '상담 중',
+      rows: summaryRows(),
+      groups: cardGroups(),
+      recommend: scn()?.cards[0].id,
+      sent: ['공통-1'],
+      footer: `
+        ${scn() ? `<button class="btn-primary btn-staff" data-go="${scn().firstStep}">신분증 확인했어요 (가정)</button>` : ''}
+        <button class="btn-secondary btn-staff" data-go="B6">수어 상담사 연결</button>`,
+    }),
+  },
+
+};
+
+/* C1: 수어로 답하기 — 직원 질문에 웹캠으로 수어로 답함.
+   예/아니요 질문은 버튼이 더 빨라서 지금은 어디서도 들어오지 않음(만들어만 둠). 여러 단어로 답해야 하는 질문이 생기면 data-go="C1"로 연결 */
+SCREENS['C1'] = {
+  customer: () => `
+    ${customerHead('대화')}
+    <p class="ask"><span>직원 질문:</span> ${esc((scn() ?? SCENARIOS.S1).c1.question)}</p>
+    <div class="cam" role="img" aria-label="웹캠 영역">
+      <div class="cam-frame">[ 웹캠 영역 ]</div>
+      <p class="pose-hint" role="status" aria-live="polite"></p>
+    </div>
+    <p class="notice notice--strong${state.answerFail ? ' is-on' : ''}" id="hand-note" role="status">${state.answerFail ? esc(MOCK.failNotes[Math.min(state.answerFail, MOCK.failNotes.length - 1)]) : HAND_NOTE}</p>
+    <div class="chips" id="chips"></div>
+    <div class="actions">
+      <button class="btn-secondary" data-undo>다시 하기</button>
+      <button class="btn-primary" data-answer-done>다 말했어요</button>
+    </div>
+  `,
+  staff: () => staffPanel({
+    status: '고객이 수어로 답하는 중',
+    rows: summaryRows({ withChoice: true, stopped: true, todo: (scn() ?? SCENARIOS.S1).c1.todo }),
+    groups: cardGroups(),
+    sent: (scn() ?? SCENARIOS.S1).c1.sent,
+    footer: `<button class="btn-secondary btn-staff" data-go="B6">수어 상담사 연결</button>`,
+  }),
+  mount: startAnswerDemo,
+};
+
+/* B4: 용건 확인(공통-3) — 직원이 "지금 돈을 보내려는 건가요, 이미 보낸 돈에 문제가 있나요?"를 보냄 */
+SCREENS['B4'] = {
+  customer: () => `
+    ${customerHead('첫 마디')}
+    ${guideCard({
+      icon: 'money',
+      title: MOCK.commonCards[2].text,
+      signs: MOCK.moneyCheck.signs,
+      body: `<div class="choices choices--3">
+               <button class="choice" data-go="07" data-money-choice="now">${esc(MOCK.moneyCheck.now)}</button>
+               <button class="choice" data-go="B5">${esc(MOCK.moneyCheck.problem)}</button>
+               <button class="choice" data-go="B5">${esc(MOCK.moneyCheck.neither)}</button>
+             </div>`,
+    })}
+  `,
+  staff: () => staffPanel({
+    status: '용건 확인 중',
+    rows: [
+      ['LLM 문장', `“${MOCK.moneyCheck.sentence}”`, true],
+      ['인식 단어', MOCK.moneyCheck.words],
+      ['아직 확인할 것', MOCK.moneyCheck.todo],
+    ],
+    sent: ['공통-3'],
+    footer: `<button class="btn-secondary btn-staff" data-go="B6">수어 상담사 연결</button>`,
+  }),
+};
+
+/* B1: 카메라가 켜지지 않을 때 (02·C1 등 카메라를 쓰는 화면에서 서버/브라우저가 알려 줌) */
+SCREENS['B1'] = {
+  customer: () => `
+    ${customerHead('첫 마디')}
+    <div class="cam cam--off" role="img" aria-label="웹캠 영역 (꺼짐)">
+      <div class="cam-frame">[ 웹캠 영역 (꺼짐) ]</div>
+    </div>
+    <div class="alert alert--spaced" role="alert">
+      ${ALERT_ICON}
+      <div>
+        <p class="alert-title">${esc(MOCK.cameraOff.title)}</p>
+        <p class="alert-sub">${esc(MOCK.cameraOff.sub)}</p>
+      </div>
+    </div>
+    <div class="actions actions--one">
+      <button class="btn-primary" data-go="02">${esc(MOCK.cameraOff.retry)}</button>
+    </div>
+  `,
+  staff: () => staffPanel({ status: '고객 카메라 문제', said: MOCK.cameraOff.staffSaid }),
+};
+
+/* B3: 직원에게 보내다 연결이 끊겼을 때 (05에서 서버가 알려 줌). 말한 단어는 그대로 남아 있음 */
+SCREENS['B3'] = {
+  customer: () => `
+    ${customerHead('첫 마디')}
+    <div class="alert alert--spaced" role="alert">
+      ${ALERT_ICON}
+      <div>
+        <p class="alert-title">${esc(MOCK.linkLost.title)}</p>
+        <p class="alert-sub">${esc(MOCK.linkLost.sub)}</p>
+      </div>
+    </div>
+    <section class="sent">
+      <p class="sent-label">보낼 단어</p>
+      <p class="sent-words">${(captured.length ? captured : demoScn().words).map(w => esc(w ?? MOCK.unknownWord)).join(' / ')}</p>
+    </section>
+    <div class="actions actions--one actions--bottom">
+      <button class="btn-primary" data-go="05">${esc(MOCK.linkLost.retry)}</button>
+    </div>
+  `,
+  staff: () => staffPanel({ status: '연결 끊김', said: MOCK.linkLost.staffSaid }),
+};
+
+
+/* =========================================================
+   임시 동작 (MOCK BEHAVIOR) — 서버/카메라 연결 전까지만 쓰는 가짜 신호
+   나중에 이 구역만 웹소켓 브릿지로 바꾸면 됨. 서버가 보내야 할 신호:
+     · 수어 한 단어 인식됨 / 인식 실패        → 02 (captured에 추가)
+     · 입력이 끝남(일정 시간 손 움직임 없음)   → 02 → 03
+     · 문장·단어 처리 완료 + 시나리오 이름(S1/S3/S5/없음) → 05 → 06  (지금은 classify()가 단어를 보고 흉내 냄)
+     · (단어 더 넣기 팝업에서) 새로 찍은 단어 인식됨 → A5 (새 단어 칸에 표시)
+     · 카메라 꺼짐 → B1 / 직원에게 보내다 연결 끊김 → B3
+     · 용건 확인 고객 답(지금 보낼래요 / 이미 보낸 돈 문제 / 둘 다 아니에요) → B4
+     · 수어로 답한 단어 인식 결과 / 몸 위치 안내 → C1 (아직 연결된 곳 없음)
+     · 수어 상담사 연결됨 → B6에서 다음 화면으로 (아직 정해지지 않음)
+     · 첫 입력 인식 실패(단어 없음/전부 알 수 없음) → 02, 03 (횟수는 화면이 셈, MOCK.failLimit번이면 A6)
+     · 카메라에서 몸이 잘리거나 안 보임(어깨·팔꿈치·손목·손) → 02, A5 (setPoseHint에 부분 이름을 넘김)
+   화면이 서버로 보내야 할 신호:
+     · 다시 하기(마지막 단어 지우기), 다 말했어요, 다 맞아요(보내기), 직원 연결 …
+   ========================================================= */
+// 05: 직원에게 다 보냈다는 신호(임시로 3초 뒤)
+function mockSendFinished() { later(() => go('06'), 3000); }
+
+/* A5 단어 더 넣기: 새로 찍은 단어가 인식되는 것을 흉내(2.5초 뒤). 나중에 실제 인식 결과로 교체 */
+let newWordTry = 0;
+function mockNewWord() {
+  state.newWord = null;
+  const chip = document.getElementById('newWordChip'), ok = document.getElementById('newWordOk');
+  if (chip) { chip.textContent = '[ 새로 찍은 단어가 여기 떠요 ]'; chip.classList.remove('is-on'); }
+  if (ok) ok.disabled = true;
+  later(() => {
+    state.newWord = MOCK.newWords[newWordTry++ % MOCK.newWords.length];
+    if (chip) { chip.textContent = state.newWord; chip.classList.add('is-on'); }
+    if (ok) ok.disabled = false;
+  }, 2500);
+}
+
+/* 02 임시 동작(카메라 연결 전): 단어를 하나 마칠 때마다 칩이 생기고
+   "손을 내렸어요" 안내가 잠깐 나타났다 사라짐. 나중에 실제 인식 결과로 교체 */
+let timers = [];
+const later = (fn, ms) => { const id = setTimeout(fn, ms); timers.push(id); return id; };
+
+/* 후보 2개: 표에 있으면 그대로, 없으면 임시 목록에서 자기 자신을 뺀 2개 */
+function candidatesFor(word) {
+  if (MOCK.candidates[word]) return MOCK.candidates[word];
+  const pool = MOCK.candidatePool.filter(w => w !== word);
+  const start = [...word].reduce((n, ch) => n + ch.charCodeAt(0), 0) % pool.length;
+  return [pool[start], pool[(start + 1) % pool.length]];
+}
+
+let captured = [];      // 지금까지 인식된 단어
+let stepTimer = null;   // 다음 단어가 인식될 때까지의 타이머
+/* 카메라 안내: 어깨·팔꿈치·손목·손 중 화면에서 잘리거나 안 보이는 곳을 알려 줌.
+   problems = [{ part: 'leftShoulder' }, …] (비어 있으면 안내가 사라짐). 문구는 "왼쪽 어깨까지 나와야 해요." 한 줄뿐
+   → 서버가 몸 위치를 보고 보내 주는 값. 지금은 02에서 임시로 흉내 냄 */
+function setPoseHint(problems = []) {
+  const html = problems.length
+    ? `${problems.map(p => MOCK.bodyParts[p.part]).join(', ')}까지 나와야 해요.`
+    : '';
+  document.querySelectorAll('.pose-hint').forEach(el => { el.textContent = html; el.classList.toggle('is-on', !!html); });
+}
+
+let noteTimer = null;   // "손을 내렸어요" 안내를 숨기는 타이머
+
+function drawChips() {
+  document.getElementById('chips').innerHTML = captured.map(chipHTML).join('');
+}
+
+const HAND_NOTE = '손을 내렸어요. 다음 단어를 해 주세요';
+function showHandNote() {
+  const note = document.getElementById('hand-note');
+  note.textContent = HAND_NOTE;
+  note.classList.add('is-on');                                  // 손을 내렸어요
+  clearTimeout(noteTimer);
+  noteTimer = later(() => note.classList.remove('is-on'), 2800); // 다음 단어 시작 → 사라짐
+}
+
+function scheduleNextWord(ms) {
+  clearTimeout(stepTimer);
+  stepTimer = later(() => {
+    if (captured.length >= demoScn().words.length) return;
+    captured.push(demoScn().words[captured.length]);
+    drawChips();
+    showHandNote();
+    if (captured.length < demoScn().words.length) {
+      scheduleNextWord(3500);
+    } else {
+      // 더 이상 입력이 없으면 03(입력 끝)이 자동으로 나타남. 나중에 실제 "입력 없음" 감지로 교체
+      stepTimer = later(() => go('03'), 6000);
+    }
+  }, ms);
+}
+
+/* C1(수어로 답하기) 임시 동작: 답 단어가 차례로 인식된 것처럼 칩이 생김. 나중에 서버가 보내 주는 값으로 교체 */
+let answer = [];
+const drawAnswerChips = () => { document.getElementById('chips').innerHTML = answer.map(chipHTML).join(''); };
+function scheduleAnswerWord(ms) {
+  clearTimeout(stepTimer);
+  stepTimer = later(() => {
+    const words = (scn() ?? SCENARIOS.S1).c1.words;
+    if (answer.length >= words.length) return;
+    answer.push(words[answer.length]);
+    drawAnswerChips();
+    showHandNote();
+    if (answer.length < words.length) scheduleAnswerWord(3500);
+  }, ms);
+}
+function startAnswerDemo() {
+  answer = [];
+  scheduleAnswerWord(2500);
+  later(() => setPoseHint([{ part: 'rightWrist' }]), 1500);   // 몸 위치 안내도 02와 같은 방식
+  later(() => setPoseHint([]), 4300);
+}
+/* [다 말했어요]: 인식된 답이 없으면 한 번 더, 연달아 못 알아들으면 버튼 질문으로 돌려보냄 */
+function finishAnswer() {
+  const c1 = (scn() ?? SCENARIOS.S1).c1;
+  if (!answer.length) {
+    state.answerFail++;
+    go(state.answerFail >= MOCK.failLimit ? c1.failBack : 'C1');
+    return;
+  }
+  c1.onDone?.(answer);
+  go(c1.next);
+}
+
+/* 인식된 단어(captured)는 02 → 03으로 이어짐. 새 상담(01에서 시작)일 때만 비움 */
+function startCaptureDemo() {
+  scheduleNextWord(2500);
+  // 임시: 몸이 잘려 보이는 상황을 흉내 (왼쪽 어깨가 잘림 → 사라짐 → 오른쪽 팔꿈치가 안 보임 → 사라짐)
+  later(() => setPoseHint([{ part: 'leftShoulder' }]), 1000);
+  later(() => setPoseHint([]), 3800);
+  later(() => setPoseHint([{ part: 'rightElbow' }]), 6000);
+  later(() => setPoseHint([]), 8800);
+}
+
+/* [다시 하기]: 가장 최근에 인식된 단어 하나만 지움 (나머지는 그대로).
+   03에서 누르면 단어 하나를 지우고 02(규칙)로 돌아감 */
+function undoLastWord() {
+  if (state.screen === 'C1') {
+    answer.pop();
+    drawAnswerChips();
+    clearTimeout(noteTimer);
+    document.getElementById('hand-note').classList.remove('is-on');
+    scheduleAnswerWord(2500);
+    return;
+  }
+  if (state.screen === '03') {
+    captured.pop();
+    go('02');
+    return;
+  }
+  if (!captured.length) return;
+  captured.pop();
+  drawChips();
+  clearTimeout(noteTimer);
+  document.getElementById('hand-note').classList.remove('is-on');
+  scheduleNextWord(2500);   // 임시 동작: 지운 단어를 다시 하면 바로 인식된 것처럼 보여 줌
+}
+
+/* 예시 영상 자리: 단어가 차례로 강조됨 (실제 영상이 들어오기 전 임시) */
+let videoTimer = null;
+function startExampleVideo() {
+  const words = [...document.querySelectorAll('.video-seq .word')];
+  let i = 0;
+  const tick = () => {
+    words.forEach((w, k) => w.classList.toggle('is-on', k === i));
+    i = (i + 1) % (words.length + 1);
+  };
+  tick();
+  videoTimer = setInterval(tick, 900);
+}
+
+/* =========================================================
+   렌더
+   ========================================================= */
+const $customer = document.getElementById('customer');
+const $staff = document.getElementById('staff');
+
+function render() {
+  clearInterval(videoTimer);
+  timers.forEach(clearTimeout);
+  timers = [];
+  const s = SCREENS[state.screen];
+  if (s.popup) {   // 팝업: 원래 화면을 그대로 두고 그 위에 시트를 얹음
+    const base = SCREENS[state.base];
+    $customer.innerHTML = base.customer() + `<div class="scrim" data-close></div>` +
+      `<section class="sheet" role="dialog" aria-modal="true">${s.sheet()}</section>`;
+    $staff.innerHTML = (s.staff || base.staff)();
+  } else {
+    $customer.innerHTML = s.customer();
+    $staff.innerHTML = s.staff();
+  }
+  s.mount?.();
+}
+
+/* 버튼 연결: data-go → 화면 이동, data-card → 직원 카드 (화면별 규칙은 추가 예정) */
+document.addEventListener('click', e => {
+  if (e.target.closest('[data-undo]')) { undoLastWord(); return; }
+  const money = e.target.closest('[data-money-choice]');
+  if (money) console.info(`[용건 확인] ${money.dataset.moneyChoice} (이체한도 시나리오 화면은 아직 없어 신분증으로 이동)`);
+  if (e.target.closest('[data-answer-done]')) { finishAnswer(); return; }
+  if (e.target.closest('[data-close]')) {
+    const back = SCREENS[state.screen].back;
+    go((typeof back === 'function' ? back() : back) || state.base);
+    return;
+  }
+  const play = e.target.closest('[data-play]');
+  if (play) { state.videoWord = play.dataset.play; state.videoFrom = state.screen; go('V1'); return; }   // 수어 버튼 → 영상 팝업   // 팝업 닫기 → 바로 전 화면(없으면 원래 화면)
+  const mine = e.target.closest('[data-my-card]');
+  if (mine) state.chosenCard = mine.dataset.myCard;   // 08에서 고른 카드를 기억
+  const word = e.target.closest('[data-word]');
+  if (word) state.wordIndex = +word.dataset.word;                       // 04에서 누른 단어 번호
+  if (e.target.closest('[data-delete-word]')) captured.splice(state.wordIndex, 1);   // A1 [삭제]
+  const pick = e.target.closest('[data-pick]');
+  if (pick) captured[state.wordIndex] = pick.dataset.pick;                            // A3 후보로 바꾸기
+  const slot = e.target.closest('[data-slot]');
+  if (slot) { state.slot = +slot.dataset.slot; state.slotMode = slot.dataset.slotMode || 'insert'; }   // + 를 누른 자리(A5에서 쓸 값)
+  if (e.target.closest('[data-retry-word]')) { mockNewWord(); return; }               // A5 [다시 하기]
+  if (e.target.closest('[data-commit-word]')) {                                       // A5 [이 단어 넣기]
+    if (!state.newWord) return;
+    if (state.slotMode === 'replace') captured[state.slot] = state.newWord;
+    else captured.splice(state.slot, 0, state.newWord);
+  }
+  const newCard = e.target.closest('[data-new-card]');
+  if (newCard) state.wantsNewCard = newCard.dataset.newCard === 'yes';   // 10에서 고른 답을 기억
+  const termBtn = e.target.closest('[data-term]');
+  if (termBtn) state.term = termBtn.dataset.term;                                     // 뜻 보기에서 누른 용어
+  const picked = e.target.closest('[data-picked]');
+  if (picked) {                                                                // A6에서 그림으로 고른 용건
+    state.picked = picked.dataset.picked; state.failCount = 0;
+    state.scenario = SCENARIOS[picked.dataset.scenario] ? picked.dataset.scenario : null;
+    state.cls = null;
+  }
+  const goBtn = e.target.closest('[data-go]');
+  if (goBtn) {
+    if (goBtn.dataset.go === 'B5' || goBtn.dataset.go === 'B6') state.returnTo = state.screen;
+    go(goBtn.dataset.go);
+    return;
+  }
+  const card = e.target.closest('[data-card]');
+  if (card) {
+    const rule = CARD_RULES[state.screen]?.[card.dataset.card];
+    if (rule) {
+      scn()?.onCard?.(state.screen, card.dataset.card);   // 직원이 보낸 카드에 맞춰 고객 답을 정해야 하는 경우
+      go(rule);
+    }
+    else console.info(`[카드] ${card.dataset.card} (${state.screen} 화면에서는 이동 없음)`);
+  }
+});
+
+/* 직원 카드로 화면이 넘어가는 규칙 (06 공통-1 → 07 등, 해당 화면을 만들 때 채움) */
+const CARD_RULES = {
+  '06': { '공통-1': '07', '공통-2': 'B6', '공통-3': 'B4' },
+  'B5': { '공통-2': 'B6' },
+};
+
+buildScenarioScreens();
+
+/* 주소 뒤에 ?screen=B1 처럼 붙이면 그 화면이 바로 열림 (서버 신호 없이 화면만 보고 싶을 때. 팝업 화면은 제외) */
+const startScreen = new URLSearchParams(location.search).get('screen');
+const startScenario = new URLSearchParams(location.search).get('scenario');
+if (startScenario && SCENARIOS[startScenario]) { state.scenario = startScenario; MOCK.demoScenario = startScenario; }
+if (startScreen && SCREENS[startScreen] && !SCREENS[startScreen].popup) {
+  state.screen = startScreen;
+  state.scenario ??= ownerOf(startScreen) ?? null;
+}
+render();
+</script>
+</body>
+</html>
