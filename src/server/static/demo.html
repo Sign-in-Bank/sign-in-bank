@@ -42,6 +42,11 @@
   .cam.on { background:#dcfce7; color:var(--green); }
   .cam.button { background:#f2f4f7; color:var(--muted); }
   .cam.off { background:#fee2e2; color:var(--red); }
+  #c-card img { display:block; width:min(100%, 230px); margin:12px auto; }
+  #c-card details { margin:8px 0; padding:8px; background:#f0f8f7; }
+  #c-card summary { text-decoration:underline; cursor:pointer; }
+  #c-card a { color:#075e67; }
+  #c-card .signs { font-size:14px; margin:10px 0; line-height:1.8; }
 </style>
 </head>
 <body>
@@ -170,6 +175,17 @@ function renderBar(role) {
 function onMessage(role, m) {
   switch (m.type) {
     case 'state':
+      if (m.state === 'WAITING' && m.round === 0) {
+        busy[role] = null;
+        $(`${P[role]}-err`).textContent = '';
+        if (role === 'customer') {
+          $('c-sent').textContent = '';
+          $('c-card').textContent = '아직 없음';
+        } else {
+          $('s-summary').textContent = '아직 없음';
+          $('s-answers').textContent = '아직 없음';
+        }
+      }
       state = m; renderBar(role);
       if (role === 'customer') { renderWords(); renderCamera(); }
       break;
@@ -227,14 +243,76 @@ function renderWords() {
   }).join('');
 }
 
+const resources = fetch('/card-resources').then(r => r.ok ? r.json() : null).catch(() => null);
+
 function renderCard(card) {
-  const title = card.question || card.text || card.id;
-  const bySign = card.sign || (card.answer && card.answer.sign);
-  $('c-card').innerHTML = `<div class="card"><b>${esc(title)}</b><div style="margin-top:8px">` +
-    card.options.map(o =>
-      `<button class="primary" onclick="answer('${esc(card.id)}','${esc(o.value)}')">${esc(o.text)}</button>`).join('') +
-    (bySign ? '<div class="label" style="margin-top:4px">또는 수어로 답할 수 있어요 (카메라 켜짐)</div>' : '') +
-    '</div></div>';
+  const panel = $('c-card');
+  const box = document.createElement('div');
+  box.className = 'card';
+  panel.replaceChildren(box);
+  const title = document.createElement('b');
+  title.textContent = card.question || card.text || card.id;
+  box.append(title);
+  if (card.image) {
+    const img = document.createElement('img');
+    img.src = '/card-images/' + encodeURIComponent(card.image.split('/').pop());
+    img.alt = card.image_hint || card.scenario;
+    box.append(img);
+  }
+  const refs = document.createElement('div');
+  box.append(refs);
+  for (const option of card.options) {
+    const button = document.createElement('button');
+    button.className = 'primary';
+    button.textContent = option.text;
+    button.onclick = () => {
+      answer(card.id, option.value);
+      const terms = card.option_terms?.[option.value];
+      if (terms) renderCard({text: option.text, terms, options: []});
+    };
+    box.append(button);
+  }
+  if (card.sign || (card.answer && card.answer.sign)) {
+    // 수어로도 답할 수 있는 카드: 카메라가 켜져 있어요 (state.camera = on)
+    const hint = document.createElement('div');
+    hint.className = 'label';
+    hint.textContent = '또는 수어로 답할 수 있어요 (카메라 켜짐)';
+    box.append(hint);
+  }
+  resources.then(data => {
+    if (!data) { refs.textContent = '사전 자료를 불러오지 못했어요.'; return; }
+    function signs(parent, id, words) {
+      const line = document.createElement('div');
+      line.className = 'signs';
+      line.append('수어 사전 · ');
+      for (const word of words) {
+        const url = data.links[id]?.[word];
+        if (url) {
+          const link = document.createElement('a');
+          link.href = url;
+          link.target = '_blank';
+          link.rel = 'noopener noreferrer';
+          link.textContent = word;
+          line.append(link, ' ');
+        } else {
+          line.append(word + (word === '이자' ? ' (그림 참고) ' : ' (영상 없음) '));
+        }
+      }
+      parent.append(line);
+    }
+    if (card.signs) signs(refs, card.id, card.signs.flatMap(w => card.sign_components?.[w] || [w]));
+    for (const name of card.terms || []) {
+      const term = data.terms[name];
+      if (!term) continue;
+      const detail = document.createElement('details');
+      const label = document.createElement('summary');
+      label.textContent = name;
+      detail.append(label, term.explanation);
+      signs(detail, name, term.signs);
+      detail.open = !card.options.length;
+      refs.append(detail);
+    }
+  });
 }
 
 const CAMERA = {

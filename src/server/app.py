@@ -9,12 +9,14 @@
 아직 없으면 이 파일 아래쪽의 가짜 함수를 쓴다.
 """
 import asyncio
+import csv
 import json
 import time
 from pathlib import Path
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 
 from src.server.event_log import log_event, result_fields
 from src.server.session import Session, SessionError
@@ -359,6 +361,24 @@ async def warmup():
             await asyncio.to_thread(fn)
         except Exception as e:
             print(f"[warmup] 모델을 미리 읽지 못했어요: {type(e).__name__}: {e}")
+
+
+app.mount("/card-images", StaticFiles(directory=CARDS_JSON.parent / "images"), name="card-images")
+
+
+@app.get("/card-resources")
+async def card_resources():
+    """Expose dictionary pages only. Video permissions are reviewed separately."""
+    assets = HERE.parents[1] / "assets"
+    links = {}
+    with (assets / "sign_sources.csv").open(encoding="utf-8-sig", newline="") as f:
+        for row in csv.DictReader(f):
+            url = row["source_url"]
+            if row["type"] in ("card", "term") and url.startswith(
+                ("https://sldict.korean.go.kr/", "https://wis.seoul.go.kr/")
+            ):
+                links.setdefault(row["id"], {})[row["sign"]] = url
+    return {"terms": json.loads((assets / "terms.json").read_text(encoding="utf8")), "links": links}
 
 
 @app.get("/")

@@ -1,0 +1,4 @@
+{"case_id":"BASE-1","words":["어제","돈","보내다"],"sentence":"어제 돈을 보냈어요.","source":"best_qwen_baseline"}
+{"case_id":"BASE-2","words":["카드","만들다","원하다"],"sentence":"카드를 만들고 싶어요.","source":"best_qwen_baseline"}
+{"case_id":"BASE-3","words":["통장","잃어버리다","신고"],"sentence":"통장을 잃어버려서 신고해요.","source":"best_qwen_baseline"}
+{"case_id":"BASE-4","words":["카드","없다"],"sentence":"카드가 없어요.","source":"best_qwen_baseline"}
