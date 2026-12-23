@@ -1,0 +1,8 @@
+{"case_id":"S1-1","scenario":"S1","words":["카드","잃어버리다","정지","원하다"],"sentence":"카드를 잃어버려서 정지하고 싶어요.","source":"staff_review"}
+{"case_id":"S1-4","scenario":"S1","words":["새롭다","카드","만들다","원하다"],"sentence":"새로운 카드를 만들고 싶어요.","source":"staff_review"}
+{"case_id":"S2-1","scenario":"S2","words":["다르다","사람","돈","잘못","보내다"],"sentence":"다른 사람에게 돈을 잘못 보내요.","source":"staff_review"}
+{"case_id":"S2-4","scenario":"S2","words":["돈","다시","받다","원하다"],"sentence":"돈을 다시 받고 싶어요.","source":"staff_review"}
+{"case_id":"S3-1","scenario":"S3","words":["오늘","돈","보내다","막히다"],"sentence":"오늘 돈을 보내려다 막혔어요.","source":"staff_review"}
+{"case_id":"S4-1","scenario":"S4","words":["일본","돈","바꾸다","원하다"],"sentence":"일본 돈으로 환전해주세요.","source":"staff_review_s4_exception"}
+{"case_id":"S5-1","scenario":"S5","words":["급하다","돈","필요","적금","해지","원하다"],"sentence":"급하게 돈이 필요해서 적금을 해지하고 싶어요.","source":"staff_review"}
+{"case_id":"S6-3","scenario":"S6","words":["회사","월급","받다","통장"],"sentence":"회사에서 월급을 받을 통장이에요.","source":"staff_review"}

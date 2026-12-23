@@ -2,8 +2,11 @@
 from src.llm.generate import make_sentence
 from src.llm.guardrail import check
 from src.llm.prompt import load_pairs
+import json
+from pathlib import Path
 
-SHOTS = 0  # 예시 수. 단계 4에서 정한 값으로 바꾼다
+SHOTS = 8
+FEWSHOT_PATH = Path(__file__).resolve().parents[2] / "assets/scenarios/llm_fewshot_v1.jsonl"  # 예시 수. 단계 4에서 정한 값으로 바꾼다
 _examples = None
 
 
@@ -12,8 +15,10 @@ def examples():
     global _examples
     if _examples is None:
         try:
-            _examples = load_pairs("fewshot", SHOTS) if SHOTS else []
-        except FileNotFoundError:
+            with FEWSHOT_PATH.open(encoding="utf-8") as f:
+                rows = [json.loads(line) for line in f if line.strip()]
+            _examples = [(row["words"], row["sentence"]) for row in rows[:SHOTS]]
+        except (FileNotFoundError, json.JSONDecodeError, KeyError):
             print("[llm] 예시 파일이 없어 예시 0개로 만든다")
             _examples = []
     return _examples
