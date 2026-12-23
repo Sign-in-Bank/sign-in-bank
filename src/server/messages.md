@@ -1,5 +1,6 @@
 # 서버 메시지 약속 (초안 v0.4)
 
+> v0.5: `no_body`(몸이 안 잡힘 알림) 추가, 스트림 중 연결이 끊기면 하던 단어만 버림 (단어 목록은 유지)
 > v0.4: 실시간 자르기(stream_start / stream_frames / stream_end, motion) 추가, LLM summarize 연결. **단어 자르기는 서버에서 하기로 결정**
 > v0.3: 인식 모델 v2 (`predict_ensemble`, `context_words`, 후보 다시 고르기) 반영
 > v0.2: 인식 결과를 `src/recognition/README.md`의 `predict` 형식에 맞춤 (미인식 `unknown`, `prob`, `top5` 등)
@@ -37,6 +38,7 @@ WAITING(대기) → INPUT(입력 중) → REVIEW(마지막 확인) → SENT(문�
 | `stream_frames` | 고객 → 서버 | 프레임 한 장 또는 여러 장 |
 | `stream_end` | 고객 → 서버 | 보내기 끝 (하던 단어가 있으면 마무리) |
 | `motion` | 서버 → 고객 | 손을 들어 단어를 하는 중인지 (바뀔 때만) |
+| `no_body` | 서버 → 고객 | 몸(두 어깨)이 2초 넘게 안 잡히는지 (바뀔 때만) |
 | `word_pick` | 고객 → 서버 | 후보 중 하나 고름 |
 | `word_edit` | 고객 → 서버 | 기존 단어를 후보로 교체·삭제 |
 | `done` | 고객 → 서버 | 다 말했어요 → 마지막 확인으로 |
@@ -112,12 +114,20 @@ WAITING(대기) → INPUT(입력 중) → REVIEW(마지막 확인) → SENT(문�
  "segment": {"first": 6, "last": 29, "frames": 24}}
 ```
 - `motion`: 화면에 "손동작 보는 중" 같은 표시를 켜고 끄는 데 쓰세요
+
+```json
+{"type": "no_body", "lost": true}
+```
+- `no_body`: 두 어깨가 **2초 넘게 계속** 안 잡히면 `lost: true`, 다시 잡히면 `lost: false`가 옵니다 (바뀔 때만).
+  `true`일 때 화면에 "몸이 잘 안 보여요. 어깨와 두 손이 화면에 들어오게 서 주세요" 같은 안내를 띄우세요
+- 손을 내리고 쉬는 것은 해당 없습니다 (어깨만 보이면 `false`)
 - `segment.first`, `last`: stream_start부터 센 프레임 번호 (앞뒤 여유 포함)
 
 ```json
 {"type": "stream_end"}
 ```
 - 손을 든 채로 끝내도 그 단어를 마무리해서 인식합니다
+- 스트림 도중 연결이 끊기면(새로고침 등) 서버가 하던 단어만 버립니다. 이미 인식된 단어 목록과 단계는 그대로이고, 다시 접속하면 `state`로 받습니다. 다시 시작할 때는 `stream_start`부터 보내세요
 
 ### word_pick, word_edit
 

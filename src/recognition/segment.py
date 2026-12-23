@@ -125,6 +125,12 @@ class StreamSegmenter:
         self._frames, self._base, self.n = [], 0, 0  # 보관 중인 프레임, 그 첫 번호, 지금까지 받은 수
         self._first = self._last = None  # 열려 있는 올림 구간
         self._gap = 0  # 마지막 올림 이후 내려간 프레임 수
+        self._no_shoulder = 0  # 두 어깨가 안 잡힌 채 이어진 프레임 수
+
+    @property
+    def body_lost_frames(self):
+        """두 어깨가 안 잡힌 채 지금까지 이어진 프레임 수. 어깨가 다시 잡히면 0"""
+        return self._no_shoulder
 
     @property
     def in_motion(self):
@@ -134,7 +140,9 @@ class StreamSegmenter:
     def _raised(self, frame):
         left, right = frame[J.LEFT_SHOULDER], frame[J.RIGHT_SHOULDER]
         width = float(np.linalg.norm(left - right))
-        if np.isfinite(width) and width > 1e-6:
+        seen = bool(np.isfinite(width) and width > 1e-6)
+        self._no_shoulder = 0 if seen else self._no_shoulder + 1
+        if seen:
             self._ref.append(((left[1] + right[1]) / 2, width))
         if not self._ref:
             return False  # 어깨를 한 번도 못 봤다

@@ -34,6 +34,7 @@ HERE = Path(__file__).parent
 CARDS_JSON = HERE / "cards" / "cards.json"
 RECOGNIZE_TIMEOUT = 10
 SUMMARY_TIMEOUT = 35
+NO_BODY_SEC = 2.0  # 두 어깨가 이만큼 계속 안 잡히면 no_body 알림 (초)
 
 ROLES = ("customer", "staff")
 ALLOWED = {
@@ -199,6 +200,14 @@ async def set_motion(value):
         await send_to("customer", {"type": "motion", "in_motion": value})
 
 
+async def set_lost(value):
+    """몸(두 어깨)이 안 잡히는 중인지 바뀔 때만 고객 패널에 알린다"""
+    if stream is not None and stream["lost"] != value:
+        stream["lost"] = value
+        log_event("no_body", lost=value)
+        await send_to("customer", {"type": "no_body", "lost": value})
+
+
 async def handle(role, msg):
     """메시지 하나 처리. 끝나면 state를 두 패널에 보낸다 (stream_frames는 바뀐 게 있을 때만)"""
     global stream
@@ -230,7 +239,7 @@ async def handle(role, msg):
         except ValueError as e:
             raise SessionError("bad_input", str(e))
         stream = {"seg": seg, "width": msg["width"], "height": msg["height"], "fps": msg["fps"],
-                  "ins": ins, "edit": edit, "motion": False}
+                  "ins": ins, "edit": edit, "motion": False, "lost": False}
         log_event("stream_start", fps=msg["fps"], width=msg["width"], height=msg["height"])
 
     elif kind == "stream_frames":
@@ -247,6 +256,7 @@ async def handle(role, msg):
                 raise SessionError("bad_input", str(e))
             done += stream["seg"].push(frame)
         await set_motion(stream["seg"].in_motion)
+        await set_lost(stream["seg"].body_lost_frames >= NO_BODY_SEC * stream["fps"])
         if not done:
             return  # 아직 끝난 단어가 없음 (프레임마다 state를 보내지 않음)
         await recognize_segments(done)
@@ -256,6 +266,7 @@ async def handle(role, msg):
             raise SessionError("bad_state", "진행 중인 실시간 자르기가 없어요")
         done = stream["seg"].flush()
         await set_motion(False)
+        await set_lost(False)
         try:
             await recognize_segments(done)
         finally:
@@ -334,6 +345,7 @@ async def reset():
 
 @app.websocket("/ws/{role}")
 async def ws_endpoint(ws: WebSocket, role: str):
+    global stream
     if role not in ROLES:
         await ws.close(code=1008)
         return
@@ -354,6 +366,8 @@ async def ws_endpoint(ws: WebSocket, role: str):
                 continue
             try:
                 await handle(role, msg)
+                if msg.get("type") == "stream_start" and stream is not None:
+                    stream["ws"] = ws  # 이 연결이 끊기면 하던 단어(임시 버퍼)를 버리려고 기억해 둔다
             except SessionError as e:
                 log_event("session_error", role=role, type=msg.get("type"), code=e.code, retry=e.retry)
                 await ws.send_json(e.to_message())
@@ -361,4 +375,9 @@ async def ws_endpoint(ws: WebSocket, role: str):
         pass
     finally:
         clients[role].discard(ws)
+        # 스트림 도중 끊기면 하던 단어만 버린다. 인식된 단어 목록(session)은 그대로라 새로고침해도 남는다.
+        # 새 연결이 이미 새 스트림을 시작했다면(다른 ws) 건드리지 않는다.
+        if stream is not None and stream.get("ws") is ws:
+            log_event("stream_dropped", frames=stream["seg"].n)
+            stream = None
 
