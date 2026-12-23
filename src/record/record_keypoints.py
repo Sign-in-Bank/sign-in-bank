@@ -9,6 +9,7 @@
   q, ESC   종료 (녹화 중이던 것은 저장하지 않음)
 """
 import argparse
+import os
 import time
 
 import numpy as np
@@ -19,7 +20,11 @@ from src.record.storage import TeamStore, validate_labels
 
 MIN_FRAMES = 5
 KEY_SPACE, KEY_ESC = 32, 27
-FONT_PATH = "C:/Windows/Fonts/malgun.ttf"
+# 화면의 한글 글꼴. 위에서부터 있는 것을 쓴다.
+FONT_CANDIDATES = (
+    "C:/Windows/Fonts/malgun.ttf",                    # Windows
+    "/System/Library/Fonts/AppleSDGothicNeo.ttc",     # macOS
+)
 WINDOW = "record"
 
 # 화면 표시용 색(RGB)과 선
@@ -27,6 +32,13 @@ BODY_COLOR = (255, 255, 255)
 LEFT_COLOR = (60, 200, 255)    # 하늘색: 왼손
 RIGHT_COLOR = (255, 160, 40)   # 주황색: 오른손
 ARM_EDGES = ((11, 12), (11, 13), (13, 15), (12, 14), (14, 16))  # MediaPipe 몸 번호
+
+
+def font_path():
+    for path in FONT_CANDIDATES:
+        if os.path.isfile(path):
+            return path
+    raise FileNotFoundError(f"한글 글꼴이 없음: {', '.join(FONT_CANDIDATES)}")
 
 
 class Session:
@@ -177,8 +189,9 @@ def run(session, camera, model_path, width, height):
     import cv2
     from PIL import ImageFont
 
-    font_big = ImageFont.truetype(FONT_PATH, 44)
-    font_small = ImageFont.truetype(FONT_PATH, 24)
+    path = font_path()
+    font_big = ImageFont.truetype(path, 44)
+    font_small = ImageFont.truetype(path, 24)
     landmarker = create_landmarker(model_path)
     capture = cv2.VideoCapture(camera)
     try:

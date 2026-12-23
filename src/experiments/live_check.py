@@ -24,8 +24,8 @@ from src.extract import joints as J
 from src.extract.mp_extract import DEFAULT_MODEL, create_landmarker, extract_frame
 from src.extract.to_common import mediapipe_to_common
 from src.recognition.segment import StreamSegmenter
-from src.record.record_keypoints import (FONT_PATH, KEY_ESC, KEY_SPACE, LEFT_COLOR, MIN_FRAMES,
-                                         RIGHT_COLOR, draw_joints)
+from src.record.record_keypoints import (KEY_ESC, KEY_SPACE, LEFT_COLOR, MIN_FRAMES,
+                                         RIGHT_COLOR, draw_joints, font_path)
 from src.record.storage import TeamStore, validate_labels
 from src.utils import read_csv, write_csv
 
@@ -215,7 +215,8 @@ def run(session, camera, model_path, width, height):
     import cv2
     from PIL import ImageFont
 
-    fonts = (ImageFont.truetype(FONT_PATH, 40), ImageFont.truetype(FONT_PATH, 24))
+    path = font_path()
+    fonts = (ImageFont.truetype(path, 40), ImageFont.truetype(path, 24))
     landmarker = create_landmarker(model_path)
     capture = cv2.VideoCapture(camera)
     try:
