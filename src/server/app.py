@@ -124,7 +124,8 @@ def rerank_all():
 app = FastAPI(title="Sign-in Bank 시연 서버")
 session = Session()
 clients = {role: set() for role in ROLES}
-stream = None  # 실시간 자르기 중이면 {"seg", "width", "height", "fps", "ins", "edit", "motion"}
+stream = None  # 실시간 자르기 중이면 {"seg", "width", "height", "fps", "ins", "edit", "motion", "lost", "ws"}
+stopped = False  # 서버가 화면이 바뀌어 자르기를 멈춤 → 고객이 다음 stream_start를 보내기 전까지 늦은 프레임은 버림
 
 
 async def send_to(role, message):
@@ -195,6 +196,22 @@ async def recognize_segments(segments):
                                                    "frames": int(len(seg.kp))}})
 
 
+async def stop_stream(reason):
+    """화면이 바뀌면(다 말했어요, 카드, 버튼 답, 넘김 등) 하던 실시간 자르기를 끝낸다.
+    손을 들고 있던 단어는 인식하지 않고 버린다 (버튼을 누르는 손을 수어로 잘못 읽지 않게)"""
+    global stream, stopped
+    if stream is None:
+        return
+    if stream["motion"]:
+        await send_to("customer", {"type": "motion", "in_motion": False})
+    if stream.get("lost"):
+        await send_to("customer", {"type": "no_body", "lost": False})
+    log_event("stream_stop", reason=reason, frames=stream["seg"].n)
+    stream = None
+    stopped = True
+    await send_to("customer", {"type": "stream_stop", "reason": reason})
+
+
 async def set_motion(value):
     """손을 들어 단어를 하는 중인지 바뀔 때만 고객 패널에 알린다"""
     if stream is not None and stream["motion"] != value:
@@ -212,7 +229,7 @@ async def set_lost(value):
 
 async def handle(role, msg):
     """메시지 하나 처리. 끝나면 state를 두 패널에 보낸다 (stream_frames는 바뀐 게 있을 때만)"""
-    global stream
+    global stream, stopped
     kind = msg.get("type")
     if kind not in ALLOWED["customer"] | ALLOWED["staff"]:
         raise SessionError("unknown_type", f"없는 메시지 종류예요: {kind}")
@@ -235,17 +252,20 @@ async def handle(role, msg):
             if key not in msg:
                 raise SessionError("bad_input", f"stream_start에 {key}가 없어요")
         ins, edit = msg.get("insert_index"), msg.get("edit_index")
-        session.check_segment(ins, edit)
+        session.check_segment(ins, edit)  # 버튼 화면(camera off)이면 여기서 bad_state
         try:
             seg = handlers.new_segmenter(msg["fps"])
         except ValueError as e:
             raise SessionError("bad_input", str(e))
         stream = {"seg": seg, "width": msg["width"], "height": msg["height"], "fps": msg["fps"],
                   "ins": ins, "edit": edit, "motion": False, "lost": False}
+        stopped = False
         log_event("stream_start", fps=msg["fps"], width=msg["width"], height=msg["height"])
 
     elif kind == "stream_frames":
         if stream is None:
+            if stopped:
+                return  # 서버가 화면이 바뀌어 멈춘 뒤 늦게 도착한 프레임 → 오류 없이 버림
             raise SessionError("bad_state", "stream_start를 먼저 보내 주세요")
         frames = msg.get("frames")
         if not isinstance(frames, list):
@@ -265,6 +285,8 @@ async def handle(role, msg):
 
     elif kind == "stream_end":
         if stream is None:
+            if stopped:
+                return  # 서버가 이미 멈춤 (stream_stop을 보냈음)
             raise SessionError("bad_state", "진행 중인 실시간 자르기가 없어요")
         done = stream["seg"].flush()
         await set_motion(False)
@@ -284,10 +306,13 @@ async def handle(role, msg):
         rerank_all()
 
     elif kind == "done":
-        await send_to("customer", session.done())
+        review = session.done()
+        await stop_stream("done")
+        await send_to("customer", review)
 
     elif kind == "send":
         words = session.start_send()
+        await stop_stream("send")
         await send_both({"type": "status", "busy": True, "stage": "summary"})
         t0 = time.perf_counter()
         try:
@@ -307,15 +332,23 @@ async def handle(role, msg):
         card = next((c for c in load_cards() if c.get("id") == msg.get("card_id")), None)
         if card is None:
             raise SessionError("unknown_card", f"없는 카드예요: {msg.get('card_id')}")
-        await send_to("customer", session.send_card(card))
+        shown = session.send_card(card)
+        await stop_stream("card")  # 화면이 새 카드로 바뀜. 수어로 답하는 카드면 고객 화면이 새로 켬
+        await send_to("customer", shown)
 
     elif kind == "card_answer":
-        await send_to("staff", session.answer_card(msg.get("card_id"), msg.get("answer")))
+        answered = session.answer_card(msg.get("card_id"), msg.get("answer"))
+        await stop_stream("card_answer")
+        await send_to("staff", answered)
 
     elif kind == "handoff":
-        stream = None
-        await send_both(session.handoff(role))
+        result = session.handoff(role)
+        await stop_stream("handoff")
+        await send_both(result)
 
+    # 그 밖에 카메라를 꺼야 하는 단계가 되면 멈춤 (보내는 중, 버튼 카드 등)
+    if stream is not None and session.camera_mode() == "off":
+        await stop_stream("off")
     await send_both(session.snapshot())
 
 
@@ -356,21 +389,24 @@ async def index():
 @app.post("/reset")
 async def reset():
     """시연을 처음부터 다시 (테스트용)"""
-    global session, stream
+    global session, stream, stopped
     session = Session()
     stream = None
+    stopped = False
     await send_both(session.snapshot())
     return {"ok": True}
 
 
 @app.websocket("/ws/{role}")
 async def ws_endpoint(ws: WebSocket, role: str):
-    global stream
+    global stream, stopped
     if role not in ROLES:
         await ws.close(code=1008)
         return
     await ws.accept()
     clients[role].add(ws)
+    if role == "customer":
+        stopped = False  # 새로 접속한 화면에는 늦게 올 프레임이 없다
     await ws.send_json(session.snapshot())
     if role == "staff":
         await ws.send_json({"type": "card_list", "cards": load_cards()})

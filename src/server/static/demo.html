@@ -38,6 +38,10 @@
   .tag.fail { background:#fee2e2; color:var(--red); }
   .error { color:var(--red); font-size:13px; min-height:18px; }
   .log { font-size:13px; }
+  .cam { font-size:13px; padding:6px 8px; border-radius:8px; margin-bottom:8px; }
+  .cam.on { background:#dcfce7; color:var(--green); }
+  .cam.button { background:#f2f4f7; color:var(--muted); }
+  .cam.off { background:#fee2e2; color:var(--red); }
   #c-card img { display:block; width:min(100%, 230px); margin:12px auto; }
   #c-card details { margin:8px 0; padding:8px; background:#f0f8f7; }
   #c-card summary { text-decoration:underline; cursor:pointer; }
@@ -48,7 +52,7 @@
 <body>
 <header>
   <h1>Sign-in Bank 시연 (임시 페이지)</h1>
-  <span class="note">프론트 초안이 나오면 바뀝니다 · 인식/문장은 가짜 함수</span>
+  <span class="note">프론트 초안이 나오면 바뀝니다 · 테스트 버튼은 가짜 인식, 가짜 웹캠은 handlers.py가 있으면 진짜 모델</span>
   <button onclick="fetch('/reset',{method:'POST'})">처음부터</button>
 </header>
 <main>
@@ -60,12 +64,15 @@
 
     <div class="block">
       <div class="label">① 수어 입력 (웹캠 대신 테스트 버튼)</div>
+      <div class="cam" id="c-cam"></div>
+      <div id="sign-buttons">
       <button onclick="sign('confirmed','카드')">카드</button>
       <button onclick="sign('confirmed','잃어버리다')">잃어버리다</button>
       <button onclick="sign('confirmed','어제')">어제</button>
       <button onclick="sign('confirmed','멈추다')">멈추다</button>
       <button onclick="sign('candidates')">애매한 수어 (후보)</button>
       <button onclick="sign('unknown')">못 알아보는 수어 (미인식)</button>
+      </div>
       <div class="label" style="margin-top:6px">실시간 자르기 시험: 가짜 웹캠 프레임을 1초에 20장 보내요 (손 올렸다 내리기 2번)</div>
       <button id="btn-stream" onclick="fakeStream()">가짜 웹캠으로 수어 2개</button>
     </div>
@@ -180,7 +187,7 @@ function onMessage(role, m) {
         }
       }
       state = m; renderBar(role);
-      if (role === 'customer') renderWords();
+      if (role === 'customer') { renderWords(); renderCamera(); }
       break;
     case 'status':
       busy[role] = m.busy ? m.stage : null; renderBar(role);
@@ -212,6 +219,12 @@ function onMessage(role, m) {
       break;
     case 'handoff':
       $(`${P[role]}-err`).textContent = `수어 상담사 연결을 요청했어요 (${m.by === 'customer' ? '고객' : '직원'})`;
+      break;
+    case 'stream_stop':
+      // 서버가 화면이 바뀌었다고 자르기를 멈춤 → 프레임 보내기를 멈추고 카메라를 끔
+      stopFakeStream(false);
+      motion = false; renderBar(role);
+      $('c-sent').textContent = `화면이 바뀌어서 카메라를 멈췄어요 (${m.reason}). 하던 동작은 인식하지 않았어요.`;
       break;
   }
   updateButtons();
@@ -259,6 +272,13 @@ function renderCard(card) {
     };
     box.append(button);
   }
+  if (card.sign || (card.answer && card.answer.sign)) {
+    // 수어로도 답할 수 있는 카드: 카메라가 켜져 있어요 (state.camera = on)
+    const hint = document.createElement('div');
+    hint.className = 'label';
+    hint.textContent = '또는 수어로 답할 수 있어요 (카메라 켜짐)';
+    box.append(hint);
+  }
   resources.then(data => {
     if (!data) { refs.textContent = '사전 자료를 불러오지 못했어요.'; return; }
     function signs(parent, id, words) {
@@ -293,6 +313,23 @@ function renderCard(card) {
       refs.append(detail);
     }
   });
+}
+
+const CAMERA = {
+  on: '📷 수어 화면 · 카메라 켜짐 (프레임을 보내요)',
+  button: '⏸ 카메라 꺼 둠 · 수어로 더 말하려면 가짜 웹캠 버튼을 눌러 직접 켜요',
+  off: '🚫 버튼 화면 · 카메라 꺼짐 (수어를 받지 않아요)',
+};
+
+function renderCamera() {
+  const mode = state ? state.camera || 'on' : 'on';
+  const box = $('c-cam');
+  box.className = `cam ${mode}`;
+  box.textContent = CAMERA[mode] || mode;
+  // 버튼 화면에서는 수어 입력(테스트 버튼, 가짜 웹캠)을 막는다
+  document.querySelectorAll('#sign-buttons button').forEach(b => b.disabled = mode === 'off');
+  if (!fakeTimer) $('btn-stream').disabled = mode === 'off';
+  if (mode === 'off') stopFakeStream(false);
 }
 
 function answer(cardId, value) {
@@ -336,16 +373,23 @@ function fakeFrame(raised, dropLeftHand) {
   return f;
 }
 
+let fakeTimer = null;
+
+function stopFakeStream(sendEnd) {
+  if (!fakeTimer) return;
+  clearInterval(fakeTimer); fakeTimer = null;
+  if (sendEnd) send('customer', { type: 'stream_end' });
+  $('btn-stream').disabled = state && state.camera === 'off';
+}
+
 function fakeStream() {
   const plan = [...Array(10).fill(false), ...Array(16).fill(true), ...Array(18).fill(false),
                 ...Array(14).fill(true), ...Array(18).fill(false)];
-  const btn = $('btn-stream'); btn.disabled = true;
+  $('btn-stream').disabled = true;
   send('customer', { type: 'stream_start', fps: 20, width: 1280, height: 720 });
   let i = 0;
-  const timer = setInterval(() => {
-    if (i >= plan.length) {
-      clearInterval(timer); send('customer', { type: 'stream_end' }); btn.disabled = false; return;
-    }
+  fakeTimer = setInterval(() => {
+    if (i >= plan.length) { stopFakeStream(true); return; }
     send('customer', { type: 'stream_frames', frames: [fakeFrame(plan[i], i % 7 === 0)] });
     i++;
   }, 50);
