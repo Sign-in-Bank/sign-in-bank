@@ -185,7 +185,10 @@
   <tr><td>단어 더 넣기(A5)</td><td>▶ <code>stream_start</code>(<code>insert_index</code>)… → ◀ <code>word_result</code><br>▶ <code>word_edit</code>(delete)</td><td>카메라를 켜고, 첫 단어만 그 칸에 들어가요. 넣기·그만두기에 따라 지울 단어를 지워요(4-4).</td></tr>
   <tr><td>[다 맞아요 (보내기)]</td><td>▶ <code>send</code> → ◀ <code>status</code>(busy) → ◀ <code>sent</code></td><td>처리 중(05) → 직원에게 보냈어요(06).</td></tr>
   <tr><td>직원이 카드를 보냄</td><td>◀ <code>card</code></td><td>카드의 글(<code>text</code> 또는 <code>question</code>)·그림(<code>image</code>)·수어(<code>signs</code>)·용어(<code>terms</code>)·버튼(<code>options</code>)대로 고객 화면을 그려요. 가상 정보가 있는 카드는 <code>example</code> 글도 같이 보여 줘요. <b>서버의 카드에는 모두 버튼이 있어요.</b></td></tr>
-  <tr><td>버튼으로 답함</td><td>▶ <code>card_answer</code>(<code>card_id</code>, <code>answer</code>)</td><td><code>answer</code>에는 누른 버튼의 <code>value</code>를 넣어요. 예: 정지 확인에 <code>"yes"</code>. 보낸 뒤 "직원에게 보냈어요" 대기 화면이 돼요.</td></tr>
+  <tr><td>버튼으로 답함</td><td>▶ <code>card_answer</code>(<code>card_id</code>, <code>answer</code>)</td><td><code>answer</code>에는 누른 버튼의 <code>value</code>를 넣어요. 예: 정지 확인에 <code>"yes"</code>. 보낸 뒤 "직원에게 보냈어요" 대기 화면이 돼요.<br>
+    <b>지금 화면(서버 모드)</b>: 버튼과 서버 값의 짝은 index.html의 <code>CARD_ANSWERS</code> 표에 있어요. 서버가 그 카드를 기다릴 때(<code>state.pending_card</code>)만 보내요.
+    고르기·입력 화면은 마지막에 <code>"ok"</code>(알겠어요)만 보내요(잃어버린 카드·적금을 고름, [다 입력했어요]).
+    서버에 짝이 없는 버튼(S5-5 [적금을 깰래요], 창구 한도 안내, 마무리 인사)과 버튼이 없는 카드(신분증, 앱 안내 보여 주기)는 보내지 않아요 → 서버는 직원이 다음 카드를 보낼 때까지 그 카드를 기다려요(카메라 꺼짐).</td></tr>
   <tr><td>고르기·입력 칸 답함</td><td>없음 (v0.7에서 빠짐)</td><td><code>card_answer</code>는 버튼의 <code>value</code>만 받아요. 고른 카드·통장·은행·적금과 입력한 계좌번호·금액을 보낼 방법이 지금은 없어요(5번의 5·6·7).</td></tr>
   <tr><td>[수어 상담사 연결]</td><td>▶ <code>handoff</code> → ◀ <code>handoff</code>(<code>by: customer</code>)</td><td>연결 화면(B6)으로 가요. (용어는 5번 표 참고)</td></tr>
   <tr><td>수어 통역 요청</td><td>▶ <code>card_answer</code>(<code>answer: "b"</code>)</td><td>따로 있던 <code>interpreter</code> 메시지는 없어졌어요. 직원이 보낸 <b>공통-2 카드의 [수어 통역 요청] 버튼</b>으로 받아요(5번의 8).</td></tr>
@@ -272,7 +275,7 @@
   <tr><td>17</td><td>"보냄" 표시</td><td>직원이 누른 카드에 보냄 표시, 고객 답이 필요한 카드는 잠김</td><td>보낸 카드 목록이나 다음 카드를 알려 주지 않음. <code>state.pending_card</code>(지금 답을 기다리는 카드)만 있음</td><td>화면이 직접 기억하면 됨. 새로고침해도 남아야 하면 서버에 보낸 카드 목록을 요청</td></tr>
   <tr><td>18</td><td>추천 카드</td><td>고객 값을 보고 정함 (예: 한도제한계좌 + 금액 초과 → 한도 안내)</td><td>서버는 추천하지 않음</td><td>순서대로 추천하는 것은 화면이 함. 한도 분기는 5·7번과 함께 정하기</td></tr>
   <tr><td>19</td><td>신분증 확인</td><td>직원이 [신분증 확인했어요 (가정)]를 누르면 다음 카드가 추천됨. 고객 화면에는 "누를 것은 없어요"</td><td>공통-1 카드에 [알겠어요]·[다시 설명해 주세요] 버튼이 있음. 고객이 누르지 않아도 직원이 다음 카드를 보낼 수 있음</td><td>고객 화면에 [알겠어요]를 넣을지, 지금처럼 버튼 없이 둘지. [가정] 버튼은 서버에 안 보내도 돼요</td></tr>
-  <tr><td>20</td><td>상담 끝 · 새 상담</td><td>[알겠어요]·[상담 끝내기] → 처음 화면, [더 물어볼래요] → 다시 시작</td><td>상담 끝 메시지 없음. 처음부터 하려면 <code>POST /reset</code>. 연결(<code>HANDOFF</code>) 뒤에는 이것으로만 돌아갈 수 있음</td><td>화면의 [알겠어요]·[상담 끝내기]가 <code>/reset</code>을 부르게 할지. [더 물어볼래요]는 다시 수어를 하면 새 회차가 되니 그대로 쓸 수 있음</td></tr>
+  <tr><td>20</td><td>상담 끝 · 새 상담</td><td>[알겠어요]·[상담 끝내기] → 처음 화면, [더 물어볼래요] → 다시 시작</td><td>상담 끝 메시지 없음. 처음부터 하려면 <code>POST /reset</code>. 연결(<code>HANDOFF</code>) 뒤에는 이것으로만 돌아갈 수 있음</td><td><b>했음</b>: 시작 화면(01)으로 돌아갈 때([알겠어요]·[상담 끝내기]) 화면이 <code>POST /reset</code>을 불러요(카드 답을 먼저 보내고 0.3초 뒤). 원래 질문: 화면의 [알겠어요]·[상담 끝내기]가 <code>/reset</code>을 부르게 할지. [더 물어볼래요]는 다시 수어를 하면 새 회차가 되니 그대로 쓸 수 있음</td></tr>
   <tr><td>21</td><td>안내 글 추가</td><td>없음</td><td>"체험용 가상 시나리오입니다. 실제 정보를 말하지 마세요" 안내를 고객 화면에 띄우라고 함</td><td>어디에 둘지 (와이어프레임에 없는 새 글자)</td></tr>
   <tr><td>22</td><td>인식 실패가 이어질 때 <span class="tag">정해짐</span></td><td colspan="3">
     <b>서버가 횟수를 세고, 화면은 서버가 보낸 메시지를 따라요.</b> [다 말했어요]를 눌렀는데 단어가 하나도 없거나 전부 미인식이면 실패 1번이에요.<br>
