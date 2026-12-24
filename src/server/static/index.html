@@ -267,7 +267,8 @@
     transform: scaleX(-1);
     border-radius: inherit;
   }
-  .cam-frame.has-video { position: relative; overflow: hidden; color: transparent; }
+  .cam-frame.has-video { position: relative; overflow: hidden; color: transparent; border: 0; border-radius: inherit; }
+  .cam:has(.cam-frame.has-video) { padding: 0; overflow: hidden; }   /* 영상이 들어오면 안쪽 여백·점선 틀 없이 칸을 꽉 채움 */
   .cam-mini .pose-hint { top: 8px; right: 12px; max-width: 80%; font-size: 13px; color: var(--surface); }
   .cam-frame {
     width: 100%; height: 100%;
