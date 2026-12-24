@@ -1,0 +1,8 @@
+{
+  "cards": [
+    {"text": "체크카드", "last4": "1234"},
+    {"text": "신용카드", "last4": "5678"}
+  ],
+  "transfer": {"recipient": "김하늘", "amount": 500000},
+  "savings": {"text": "청년 적금", "early_payout": 3012000}
+}

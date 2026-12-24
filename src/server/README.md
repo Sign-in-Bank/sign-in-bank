@@ -26,7 +26,8 @@ uvicorn src.server.app:app --reload
 | `messages.md` | **메시지 약속** (형식을 바꿀 때 먼저 공유) | 서버 담당 |
 | `static/demo.html` | 임시 시연 페이지 (프론트 초안이 오면 교체) | 서버 담당 |
 | `handlers.py` | 인식 연결 (좌표 변환 → `predict_ensemble`, 후보 다시 고르기), 실시간 자르기, LLM `summarize` 연결. 카드는 아직 없음 | 연결 담당 |
-| `cards/cards.json` | 카드 목록 (아직 없음) | 팀원 |
+| `cards/cards.json`, `cards/images/` | 카드 32장과 그림 (검사: `src/tools/check_cards.py`) | 카드 담당 |
+| `demo_data.py` + `assets/demo_customer.json` | 카드에 붙일 시연용 가상 정보 (카드 끝자리, 받는 분, 받을 돈) | 리나 |
 
 ## 인식 모델 연결 준비 (처음 한 번)
 
@@ -106,6 +107,6 @@ python -m pytest tests/test_session.py tests/test_handlers.py tests/test_stream_
 
 - 실제 웹캠 좌표로 끝까지 시험 (GUI 완성 후)
 - 실제 웹캠에서 실시간 자르기 시험 (GUI 완성 후, 기준값은 segment.py의 DEFAULTS가 임시값)
-- v0.5 카드 작업: 답하는 방법(`answer`), 키패드·목록 값, `scenario`, `interpreter`, 가상 고객 데이터 (`messages.md` 참고)
+- 수어로도 답하는 카드(S1-5, S3-3)에 `"sign": true` 넣기 (카드 담당과 함께)
 - 로그 `logs/server_{날짜}.jsonl`
 - 상담 여러 건 동시 진행 (지금은 시연용 한 건)

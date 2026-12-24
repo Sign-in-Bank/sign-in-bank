@@ -18,6 +18,7 @@ from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
+from src.server import demo_data
 from src.server.event_log import log_event, result_fields
 from src.server.session import Session, SessionError
 
@@ -122,6 +123,7 @@ def rerank_all():
 # ---------- 서버 ----------
 
 app = FastAPI(title="Sign-in Bank 시연 서버")
+DEMO = demo_data.load()  # 시연용 가상 고객 데이터 (assets/demo_customer.json)
 session = Session()
 clients = {role: set() for role in ROLES}
 stream = None  # 실시간 자르기 중이면 {"seg", "width", "height", "fps", "ins", "edit", "motion", "lost", "ws"}
@@ -332,6 +334,9 @@ async def handle(role, msg):
         card = next((c for c in load_cards() if c.get("id") == msg.get("card_id")), None)
         if card is None:
             raise SessionError("unknown_card", f"없는 카드예요: {msg.get('card_id')}")
+        example = demo_data.examples_for(card, DEMO)  # 가상 고객 데이터 (카드 목록, 받는 분 등)
+        if example:
+            card = {**card, "example": example}
         shown = session.send_card(card)
         await stop_stream("card")  # 화면이 새 카드로 바뀜. 수어로 답하는 카드면 고객 화면이 새로 켬
         await send_to("customer", shown)
