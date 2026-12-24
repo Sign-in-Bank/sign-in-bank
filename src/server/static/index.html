@@ -326,6 +326,7 @@
     border-color: var(--text-sub);
     color: var(--text-sub);
   }
+  .chip--unsure { border-style: dashed; }   /* 애매한 단어: 1등 후보(?) — 글자는 보통 색, 테두리만 점선 */
 
   /* 04: 단어 카드 줄 — 제목 바로 아래에 놓고, 버튼은 맨 아래 */
   .words {
@@ -360,6 +361,7 @@
     background: var(--surface-soft);
     color: var(--text-sub);
   }
+  .word-card--unsure { border-style: dashed; }   /* 애매한 단어: 눌러서 후보 3개 중에 고름 */
   .plus {
     width: 52px; height: 52px;
     border-radius: 50%;
@@ -988,6 +990,7 @@ function go(screen) {
   const owner = ownerOf(screen);   // 어느 시나리오의 화면으로 들어가면 그 시나리오로 맞춤
   if (owner && owner !== state.scenario) state.scenario = owner;
   if (screen === 'C1' && state.screen !== 'C1') state.answerFail = 0;
+  if (state.screen === 'A5' && screen !== 'A5') a5Discard();   // 단어 더 넣기를 [그만두기]·바깥 눌러 닫음 → 서버에 들어간 새 단어를 지움
   // [다 말했어요]: 서버에 done을 보내고, 서버 답(review / retry / fallback)에 따라 화면을 정함. 실패 횟수는 서버가 셈
   if (screen === '04' && (state.screen === '02' || state.screen === '03') && !fromServer) {
     sendToServer({ type: 'done' });
@@ -1007,8 +1010,10 @@ function go(screen) {
    ========================================================= */
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
 
-const chipHTML = w => w === null
-  ? `<span class="chip chip--unknown">? ${esc(MOCK.unknownWord)}</span>`
+const chipHTML = (w, i, arr) => w === null
+  ? (arr === captured && isUnsure(i)
+      ? `<span class="chip chip--unsure">${esc(unsureLabel(i))}</span>`
+      : `<span class="chip chip--unknown">? ${esc(MOCK.unknownWord)}</span>`)
   : `<span class="chip">${esc(w)}</span>`;
 
 function stepsHTML(current) {
@@ -1123,6 +1128,7 @@ function applyClassification() {
 /* 새 상담이 시작될 때 고객이 고른 값을 모두 비움 */
 function resetConsult() {
   captured = [];
+  wordInfo = [];
   Object.assign(state, { scenario: null, cls: null, failCount: 0, answerFail: 0, hereAnswer: false, idChecked: false, payNow: false, account: null, bank: null, accNo: '', amount: '', fixing: false, confirmed: false, cardPicked: false, stopYes: false, savings: null, method: '', sentCards: [], picked: null, chosenCard: 'check', wantsNewCard: true });
 }
 
@@ -1208,7 +1214,9 @@ const wordsScreen = (selected = null) => `
   <div class="words">
     ${captured.map((w, i) => `
       <button class="plus" data-go="A5" data-slot="${i}" aria-label="단어 넣기">+</button>
-      ${w === null
+      ${isUnsure(i)
+        ? `<button class="word-card word-card--unsure" data-go="A3" data-word="${i}">${esc(unsureLabel(i))}</button>`
+        : w === null
         ? `<button class="word-card word-card--unknown" data-go="A4" data-word="${i}">? ${esc(MOCK.unknownWord)}</button>`
         : `<button class="word-card${i === selected ? ' is-selected' : ''}" data-go="${i === selected ? '04' : 'A1'}" data-word="${i}">${esc(w)}
              ${PLAY_ICON}
@@ -1979,17 +1987,18 @@ const SCREENS = {
   'A3': {
     popup: true,
     base: '04',
-    back: 'A1',
+    back: () => isUnsure(state.wordIndex) ? '04' : 'A1',   // 애매한 단어는 카드 메뉴 없이 바로 열림
     sheet: () => {
-      const word = captured[state.wordIndex];
-      const list = [word, ...candidatesFor(word)];   // 맨 앞 = 지금 인식된 단어(그대로 두기)
+      const unsure = isUnsure(state.wordIndex);
+      // 애매한 단어: 서버 후보 1~3등을 모두 고를 수 있음 / 인식된 단어: 맨 앞 = 지금 단어(그대로 두기) + 후보 2개
+      const list = unsure ? wordInfo[state.wordIndex].cands.slice(0, 3) : [captured[state.wordIndex], ...candidatesOf(state.wordIndex)];
       return `
       <h2 class="sheet-title">후보 보기 · 이 중에 맞는 단어가 있나요?</h2>
       <div class="cand-grid">
         ${list.map((c, i) => `
-          <button class="cand" data-go="04"${i ? ` data-pick="${esc(c)}"` : ''}>
+          <button class="cand" data-go="04"${unsure || i ? ` data-pick="${esc(c)}"` : ''}>
             <span class="cand-video"><span>[ ${esc(c)} ]<br>기준 수어 영상 ${PLAY_ICON}</span></span>
-            <span class="cand-cap"><b>${esc(c)}</b>${i ? `${i + 1}등 후보` : '지금 단어'}</span>
+            <span class="cand-cap"><b>${esc(c)}</b>${unsure || i ? `${i + 1}등 후보` : '지금 단어'}</span>
           </button>`).join('')}
       </div>
       <div class="sheet-btns">
@@ -2223,7 +2232,9 @@ function mockDoneResult() {
    지금 연결한 것: done → review/retry/fallback, intent, send → sent(+ 직원 summary), 직원 card, handoff, state 저장
    웹캠: stream_start/frames/end, motion, no_body, stream_stop, word_result(02·03 칩, A5 새 단어), 다시 하기 → word_edit delete
          (아래 "웹캠 → 서버" 구역)
-   아직 연결하지 않은 것: 후보 고르기(candidates), word_pick, A1·A3의 word_edit, A5 [이 단어 넣기]·[그만두기]와 서버 목록 맞추기, 고객 card_answer,
+   단어 고치기: 애매한 칸(candidates) "1등 후보(?)" → 후보 보기 → word_pick, 인식된 칸 바꾸기 word_edit replace, 지우기 word_edit delete,
+         A5 넣기·그만두기 뒤 서버 목록 맞추기, state.words로 단어 화면 다시 그리기
+   아직 연결하지 않은 것: 고객 card_answer,
                          card 내용으로 고객 화면 그리기, /reset, /card-resources
    ========================================================= */
 const SERVER = new URLSearchParams(location.search).get('server');
@@ -2248,7 +2259,8 @@ function sendToServer(msg, panel = 'customer') {
 function applyDoneResult(res) {
   if (res.type === 'retry') {                    // 1·2번째 실패: 02에 남아 안내 문구를 띄움
     state.failCount = res.fails;
-    captured = captured.filter(w => w !== null); // 서버가 "알 수 없는 단어" 칸을 비움
+    wordInfo = wordInfo.filter((_, i) => captured[i] !== null);   // 서버가 "알 수 없는 단어" 칸을 비움
+    captured = captured.filter(w => w !== null);
     return '02';
   }
   if (res.type === 'fallback') {                 // 3번째 실패: 그림 버튼 화면으로 전환
@@ -2270,7 +2282,7 @@ const HANDLERS = {
   customer: {
     state:    m => { server.state = m; },                                   // 단계·단어·camera·fails (camera는 웹캠 연결 때 씀)
     review:   m => {                                                        // 단어 확인으로. 칩은 서버 단어 목록 기준
-      captured = (m.words ?? []).map(w => w.word);                          // candidates·unknown 칸은 word가 null → "알 수 없는 단어"로 보임 (애매한 단어 화면은 아직 없음)
+      setWordsFromServer(m.words ?? []);                                    // 애매한 칸(candidates)은 "1등 후보(?)", unknown은 "알 수 없는 단어"
       serverGo(applyDoneResult(m));
     },
     retry:    m => serverGo(applyDoneResult(m)),
@@ -2344,6 +2356,7 @@ const cam = {
   streaming: false,  // stream_start를 보냈고 아직 끝나지 않음
   stopped: false,    // 서버가 stream_stop을 보냄 → 다음 state까지 다시 시작하지 않음
   a5Done: false,     // A5에서 단어 하나를 받음 (첫 단어만 그 자리에 들어가므로 거기서 멈춤)
+  a5Got: false,      // A5에서 받은 새 단어가 서버 목록에 들어가 있음 (아직 넣을지 안 정함)
   motion: false, noBody: false, bad: {}, good: {}, hint: '',
 };
 
@@ -2446,8 +2459,9 @@ function camTick() {
     const a5 = state.screen === 'A5';
     sendToServer({
       type: 'stream_start', fps, width: v.videoWidth, height: v.videoHeight,
-      insert_index: a5 && state.slotMode !== 'replace' ? state.slot : null,
-      edit_index: a5 && state.slotMode === 'replace' ? state.slot : null,
+      // A5는 바꾸기여도 그 자리에 끼워 넣음 → [이 단어 넣기]면 원래 단어를 지우고, [그만두기]면 새 단어를 지움 (어느 쪽이든 되돌릴 수 있게)
+      insert_index: a5 ? state.slot : null,
+      edit_index: null,
     });
     cam.pending = false;
     cam.streaming = true;
@@ -2514,18 +2528,23 @@ Object.assign(HANDLERS.customer, {
     camOff();
   },
   word_result: m => {
-    const word = m.status === 'confirmed' ? m.word : null;   // 후보(candidates)는 아직 고르는 화면이 없어 "알 수 없는 단어"로 보임
+    const word = m.status === 'confirmed' ? m.word : null;
+    const info = wordInfoOf(m);
     if (state.screen === 'A5') {
       state.newWord = word;
+      state.newInfo = info;
+      cam.a5Got = true;                      // 서버 목록에 새 단어가 들어감 (넣지 않고 닫으면 지움)
       const chip = document.getElementById('newWordChip'), ok = document.getElementById('newWordOk');
-      if (chip) { chip.textContent = word ?? MOCK.unknownWord; chip.classList.add('is-on'); }
-      if (ok) ok.disabled = !word;
+      const unsure = !word && info.status === 'candidates' && info.cands.length;
+      if (chip) { chip.textContent = word ?? (unsure ? `${info.cands[0]}(?)` : MOCK.unknownWord); chip.classList.add('is-on'); }
+      if (ok) ok.disabled = !word && !unsure;
       cam.a5Done = true;                     // 첫 단어만 그 자리에 들어감 → 여기서 멈춤
       camSync();
       return;
     }
     if (state.screen === '02' || state.screen === '03') {
       captured[m.index] = word;
+      wordInfo[m.index] = info;
       if (state.screen === '02') drawChips(); else go('02');
     }
   },
@@ -2535,9 +2554,13 @@ Object.assign(HANDLERS.customer, {
   HANDLERS.customer.state = m => {
     onState(m);
     cam.stopped = false;
-    if ((state.screen === '02' || state.screen === '03') && Array.isArray(m.words)) {   // 단어 목록은 서버 기준
-      captured = m.words.map(w => w.status === 'confirmed' || w.status === 'picked' ? w.word : null);
-      if (document.getElementById('chips')) document.getElementById('chips').innerHTML = captured.map(chipHTML).join('');
+    // 단어 목록은 서버 기준. 단어 더 넣기(A5) 중에는 고객이 넣을지 정하기 전이라 맞추지 않음
+    if (WORD_SCREENS.includes(state.screen) && Array.isArray(m.words)) {
+      const before = JSON.stringify([captured, wordInfo]);
+      setWordsFromServer(m.words);
+      if (state.screen === '02' || state.screen === '03') {
+        if (document.getElementById('chips')) document.getElementById('chips').innerHTML = captured.map(chipHTML).join('');
+      } else if (JSON.stringify([captured, wordInfo]) !== before) render();
     }
     camSync();
   };
@@ -2550,6 +2573,7 @@ function mockSendFinished() { later(() => go(MOCK.llmFail ? 'B2' : '06'), 3000);
 let newWordTry = 0;
 function mockNewWord() {
   state.newWord = null;
+  state.newInfo = null;
   const chip = document.getElementById('newWordChip'), ok = document.getElementById('newWordOk');
   if (chip) { chip.textContent = '[ 새로 찍은 단어가 여기 떠요 ]'; chip.classList.remove('is-on'); }
   if (ok) ok.disabled = true;
@@ -2574,7 +2598,39 @@ function candidatesFor(word) {
   return [pool[start], pool[(start + 1) % pool.length]];
 }
 
-let captured = [];      // 지금까지 인식된 단어
+let captured = [];      // 지금까지 인식된 단어 (null = 빈칸: 알 수 없는 단어, 또는 아직 고르지 않은 애매한 단어)
+/* 칸마다 서버가 준 상태와 후보: { status: confirmed|candidates|unknown|picked, word, cands: [1등, 2등, 3등] }.
+   captured와 같은 순서. 가짜 신호 모드에서는 대부분 비어 있음(undefined) */
+let wordInfo = [];
+const WORD_SCREENS = ['02', '03', '04', 'A1', 'A3', 'A4'];   // 서버 단어 목록(state.words)에 맞춰 다시 그리는 화면
+/* 애매한 단어(candidates): 모델이 하나로 정하지 못하고 후보만 줌 → "1등 후보(?)" 점선 카드, 누르면 후보 보기에서 고름.
+   고르지 않고 보내면 빈칸(null)으로 감 (사용자 결정 2026-12-25) */
+const isUnsure = i => captured[i] === null && wordInfo[i]?.status === 'candidates' && wordInfo[i].cands.length > 0;
+const unsureLabel = i => `${wordInfo[i].cands[0]}(?)`;
+const wordInfoOf = w => ({ status: w.status, word: w.word ?? null, cands: (w.candidates ?? []).map(c => c?.word ?? c).filter(Boolean) });
+function setWordsFromServer(words) {
+  const old = wordInfo;
+  const next = words.map(w => (w.status === 'confirmed' || w.status === 'picked') ? w.word : null);
+  wordInfo = words.map((w, i) => {
+    const info = wordInfoOf(w);
+    // state의 후보가 비어 있으면, 같은 칸에 같은 단어가 있던 때 받은 후보를 그대로 씀 (word_result에만 후보가 오는 경우)
+    if (!info.cands.length && old[i] && old[i].word === info.word && captured[i] === next[i]) info.cands = old[i].cands;
+    return info;
+  });
+  captured = next;
+}
+/* 인식된 단어의 후보 보기: 서버 후보 중 지금 단어를 뺀 2개. 가짜 신호 모드에서 서버 후보가 없으면 예시 후보 */
+function candidatesOf(i) {
+  const word = captured[i];
+  const fromServer = (wordInfo[i]?.cands ?? []).filter(c => c !== word).slice(0, 2);
+  if (LIVE || fromServer.length >= 2) return fromServer;
+  return candidatesFor(word);
+}
+/* A5에서 받은 새 단어를 넣지 않기로 함 → 서버 목록에서 지움 */
+function a5Discard() {
+  if (LIVE && cam.a5Got) sendToServer({ type: 'word_edit', op: 'delete', index: state.slot });
+  cam.a5Got = false;
+}
 let stepTimer = null;   // 다음 단어가 인식될 때까지의 타이머
 /* 카메라 안내: 어깨·팔꿈치·손목·손 중 화면에서 잘리거나 안 보이는 곳을 알려 줌.
    problems = [{ part: 'leftShoulder' }, …] (비어 있으면 안내가 사라짐). 문구는 "왼쪽 어깨까지 나와야 해요." 한 줄뿐
@@ -2674,11 +2730,13 @@ function undoLastWord() {
   if (LIVE && captured.length) sendToServer({ type: 'word_edit', op: 'delete', index: captured.length - 1 });   // 서버 단어 목록에서도 지움
   if (state.screen === '03') {
     captured.pop();
+    wordInfo.length = captured.length;
     go('02');
     return;
   }
   if (!captured.length) return;
   captured.pop();
+  wordInfo.length = captured.length;
   drawChips();
   clearTimeout(noteTimer);
   document.getElementById('hand-note').classList.remove('is-on');
@@ -2751,16 +2809,33 @@ document.addEventListener('click', e => {
   if (mine) { state.chosenCard = mine.dataset.myCard; state.cardPicked = true; }   // 08에서 고른 카드를 기억
   const word = e.target.closest('[data-word]');
   if (word) state.wordIndex = +word.dataset.word;                       // 04에서 누른 단어 번호
-  if (e.target.closest('[data-delete-word]')) captured.splice(state.wordIndex, 1);   // A1 [삭제]
+  if (e.target.closest('[data-delete-word]')) {                                       // A1 [삭제], A4 [지우기], A3 [모두 아니에요]
+    sendToServer({ type: 'word_edit', op: 'delete', index: state.wordIndex });
+    captured.splice(state.wordIndex, 1);
+    wordInfo.splice(state.wordIndex, 1);
+  }
   const pick = e.target.closest('[data-pick]');
-  if (pick) captured[state.wordIndex] = pick.dataset.pick;                            // A3 후보로 바꾸기
+  if (pick) {                                                                          // A3 후보 고르기
+    const i = state.wordIndex, word = pick.dataset.pick;
+    sendToServer(isUnsure(i) ? { type: 'word_pick', index: i, word } : { type: 'word_edit', op: 'replace', index: i, word });
+    captured[i] = word;
+    wordInfo[i] = wordInfo[i] && { ...wordInfo[i], status: 'picked', word };
+  }
   const slot = e.target.closest('[data-slot]');
   if (slot) { state.slot = +slot.dataset.slot; state.slotMode = slot.dataset.slotMode || 'insert'; }   // + 를 누른 자리(A5에서 쓸 값)
-  if (e.target.closest('[data-retry-word]')) { mockNewWord(); camSync(); return; }               // A5 [다시 하기]
+  if (e.target.closest('[data-retry-word]')) { a5Discard(); mockNewWord(); camSync(); return; }   // A5 [다시 하기]
   if (e.target.closest('[data-commit-word]')) {                                       // A5 [이 단어 넣기]
-    if (!state.newWord) return;
-    if (state.slotMode === 'replace') captured[state.slot] = state.newWord;
-    else captured.splice(state.slot, 0, state.newWord);
+    if (!state.newWord && state.newInfo?.status !== 'candidates') return;
+    if (state.slotMode === 'replace') {
+      captured[state.slot] = state.newWord;
+      wordInfo[state.slot] = state.newInfo ?? undefined;
+      // 서버 모드: 새 단어는 그 자리에 끼워 넣어졌으니, 뒤로 밀린 원래 단어를 지움
+      if (LIVE && cam.a5Got) sendToServer({ type: 'word_edit', op: 'delete', index: state.slot + 1 });
+    } else {
+      captured.splice(state.slot, 0, state.newWord);
+      wordInfo.splice(state.slot, 0, state.newInfo ?? undefined);
+    }
+    cam.a5Got = false;   // 넣기로 했으니 닫을 때 지우지 않음
   }
   if (e.target.closest('[data-stop-yes]')) state.stopYes = true;                                   // S1: 정지를 요청함
   if (e.target.closest('[data-stop-no]')) { state.stopYes = false; state.cardPicked = false; }   // S1: 다시 고르러 감
@@ -2828,6 +2903,10 @@ if (new URLSearchParams(location.search).get('llmfail') === '1') MOCK.llmFail = 
 if (startScreen === 'B2' && !captured.length) {   // 주소로 바로 열었을 때 보여 줄 예시 (와이어프레임: 카드 / 잃어버리다 / 정지 / 원하다 / [알 수 없는 단어])
   captured = ['카드', '잃어버리다', '정지', '원하다', null];
   applyClassification();
+}
+if (startScreen === '04' && !LIVE && !captured.length) {   // 주소로 바로 열었을 때 보여 줄 예시: 가운데가 애매한 단어
+  captured = ['카드', null, '원하다'];
+  wordInfo = [undefined, { status: 'candidates', word: null, cands: ['잃어버리다', '멈추다', '정지'] }, undefined];
 }
 if (startScreen && SCREENS[startScreen] && !SCREENS[startScreen].popup) {
   state.screen = startScreen;
