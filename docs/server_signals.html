@@ -297,8 +297,8 @@
   <tr><td>수어로 답하기 단어 (C1)</td><td><code>scheduleAnswerWord</code></td><td>지금은 쓰지 않음 (5번 4번)</td></tr>
   <tr><td>05 처리 끝</td><td><code>mockSendFinished</code>, <code>MOCK.llmFail</code></td><td><code>send</code> → <code>sent</code> / <code>summary</code>의 <code>guard</code></td></tr>
   <tr><td>시나리오 고르기</td><td><code>classify</code>, <code>applyClassification</code></td><td><code>card_list</code>의 카드를 <code>scenario</code>로 묶기 (5번 1번)</td></tr>
-  <tr><td>인식 실패 횟수 · 그림 버튼 전환</td><td><code>mockRecognitionResult</code>, <code>MOCK.failLimit</code></td><td><code>retry</code>, <code>fallback</code>, <code>intent</code></td></tr>
-  <tr><td>연결 신호</td><td><code>sendToServer</code></td><td><code>handoff</code> (<code>handoff_reason</code>은 서버가 쓰지 않음)</td></tr>
+  <tr><td>인식 실패 횟수 · 그림 버튼 전환</td><td><code>mockDoneResult</code>, <code>MOCK.failLimit</code></td><td><code>retry</code>, <code>fallback</code>, <code>intent</code></td></tr>
+  <tr><td>연결 신호</td><td><code>sendToServer</code></td><td><code>done</code>, <code>intent</code>, <code>handoff</code> (화면은 이미 v0.9 이름으로 보냄. 지금은 콘솔에만 찍힘)</td></tr>
   <tr><td>단어 후보</td><td><code>MOCK.candidates</code>, <code>candidatesFor</code></td><td><code>word_result</code>의 <code>candidates</code></td></tr>
   <tr><td>카드 글·고객 카드·통장·적금·한도·받는 분 이름</td><td>각 시나리오 안의 <code>cards</code>, <code>myCards</code>, <code>accounts</code>, <code>banks</code>, <code>savings</code>, <code>COUNTER_LIMIT</code>, <code>receiver</code></td><td><code>card</code>의 글과 <code>example</code>. 고르기·입력 값은 5번의 5·6·7</td></tr>
   <tr><td>카메라 꺼짐 · 연결 끊김</td><td><code>MOCK.cameraOff</code>, <code>MOCK.linkLost</code> (주소 <code>?screen=B1</code>, <code>?screen=B3</code>)</td><td>브라우저 카메라 오류, 웹소켓 끊김</td></tr>
