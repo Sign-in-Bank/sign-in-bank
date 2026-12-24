@@ -258,7 +258,17 @@
     pointer-events: none;
   }
   .pose-hint.is-on { opacity: .9; }
-  .cam-mini { position: relative; }
+  .cam-mini { position: relative; overflow: hidden; }
+  /* 서버 모드(?server=…)에서 웹캠 화면이 들어감. 고객이 거울처럼 보도록 좌우만 뒤집어 보여 줌 (서버로 가는 좌표는 원본 기준) */
+  .cam-video {
+    position: absolute; inset: 0; z-index: 1;
+    width: 100%; height: 100%;
+    object-fit: cover;
+    transform: scaleX(-1);
+    border-radius: inherit;
+  }
+  .cam-frame.has-video { position: relative; overflow: hidden; color: transparent; border: 0; border-radius: inherit; }
+  .cam:has(.cam-frame.has-video) { padding: 0; overflow: hidden; }   /* 영상이 들어오면 안쪽 여백·점선 틀 없이 칸을 꽉 채움 */
   .cam-mini .pose-hint { top: 8px; right: 12px; max-width: 80%; font-size: 13px; color: var(--surface); }
   .cam-frame {
     width: 100%; height: 100%;
@@ -2211,7 +2221,9 @@ function mockDoneResult() {
    주소 뒤에 ?server=localhost:8000 을 붙이면 고객·직원 웹소켓 두 개로 서버에 연결함
    (ws://주소/ws/customer, ws://주소/ws/staff). 붙이지 않으면 지금처럼 가짜 신호로만 움직임
    지금 연결한 것: done → review/retry/fallback, intent, send → sent(+ 직원 summary), 직원 card, handoff, state 저장
-   아직 연결하지 않은 것: 웹캠 좌표(stream_*), word_result 칩, word_pick/word_edit, 고객 card_answer,
+   웹캠: stream_start/frames/end, motion, no_body, stream_stop, word_result(02·03 칩, A5 새 단어), 다시 하기 → word_edit delete
+         (아래 "웹캠 → 서버" 구역)
+   아직 연결하지 않은 것: 후보 고르기(candidates), word_pick, A1·A3의 word_edit, A5 [이 단어 넣기]·[그만두기]와 서버 목록 맞추기, 고객 card_answer,
                          card 내용으로 고객 화면 그리기, /reset, /card-resources
    ========================================================= */
 const SERVER = new URLSearchParams(location.search).get('server');
@@ -2292,6 +2304,7 @@ function connect(panel) {
   ws.onopen = () => {
     console.info('[연결됨]', panel);
     outbox[panel].splice(0).forEach(m => ws.send(JSON.stringify(m)));
+    if (panel === 'customer') camSync();
   };
   ws.onmessage = ev => {
     let msg;
@@ -2301,7 +2314,232 @@ function connect(panel) {
   ws.onclose = () => {
     console.warn('[연결 끊김]', panel, '2초 뒤 다시 연결');
     if (panel === 'customer' && state.screen === '05') serverGo('B3');   // 보내는 중에 끊기면 연결 끊김 화면
+    if (panel === 'customer') { cam.streaming = cam.pending = false; cam.stopped = false; camClearHints(); camSync(); }   // 다시 연결되면 stream_start부터
     setTimeout(() => connect(panel), 2000);
+  };
+}
+
+/* =========================================================
+   웹캠 → 서버 (stream_start / stream_frames / stream_end) — 서버 모드에서만. messages.md v0.9 "실시간 자르기"
+   · 카메라를 쓰는 화면: 02(첫 마디), 03(입력 끝), A5(단어 더 넣기). 서버 state.camera가 off면 켜지 않음
+     (02·03은 on일 때만, A5는 고객이 직접 연 것이라 button이어도 켬)
+   · 화면에는 좌우를 뒤집어 보여 주고, MediaPipe에는 뒤집지 않은 원본을 넣음
+   · 한 프레임 = 몸 33 + 왼손 21 + 오른손 21점의 [x, y, z] (0~1 그대로). 못 찾은 점은 [null, null, null]
+   · 처음 20장 정도로 실제 속도(fps)를 재고 나서 stream_start를 보냄 (처음 5장은 빼고 간격의 중앙값)
+   · 서버가 stream_stop을 보내면 바로 멈추고, 다음 state가 올 때까지 다시 시작하지 않음
+   · 서버 motion(false = 손을 내림) → "손을 내렸어요" 안내 + 입력 끝 화면(03) 시간 재기
+   · 몸 위치 안내는 화면이 좌표를 보고 부분별로 띄움 (서버 no_body가 오면 두 어깨)
+   ========================================================= */
+const MP_URL = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.21';
+const MP_MODEL = new URLSearchParams(location.search).get('model')   // ?model=… 로 다른 모델 파일을 쓸 수 있음
+  || 'https://storage.googleapis.com/mediapipe-models/holistic_landmarker/holistic_landmarker/float16/latest/holistic_landmarker.task';
+const CAM_SCREENS = ['02', '03', 'A5'];
+const CAM_MAX_FPS = 30;    // 좌표를 뽑아 보내는 최대 속도
+const CAM_IDLE_MS = 6000;   // 손을 내리고 이만큼 새 단어가 없으면 입력 끝 화면(03)
+const HINT_SHOW_MS = 1000;  // 몸이 이만큼 계속 잘려 있으면 안내를 띄움
+const HINT_HIDE_MS = 500;   // 다시 이만큼 잘 보이면 안내를 지움
+const cam = {
+  media: null, opening: false, video: null, landmarker: null, loading: null, raf: 0, lastTime: -1, times: [],
+  pending: false,    // fps를 재는 중 (재고 나면 stream_start)
+  streaming: false,  // stream_start를 보냈고 아직 끝나지 않음
+  stopped: false,    // 서버가 stream_stop을 보냄 → 다음 state까지 다시 시작하지 않음
+  a5Done: false,     // A5에서 단어 하나를 받음 (첫 단어만 그 자리에 들어가므로 거기서 멈춤)
+  motion: false, noBody: false, bad: {}, good: {}, hint: '',
+};
+
+function camWanted() {
+  if (!LIVE || cam.stopped || !CAM_SCREENS.includes(state.screen)) return false;
+  if (sockets.customer?.readyState !== WebSocket.OPEN) return false;
+  const camera = server.state?.camera ?? 'on';
+  if (state.screen === 'A5') return camera !== 'off' && !cam.a5Done;
+  return camera === 'on';
+}
+
+/* 화면이 바뀌거나 서버 state·stream_stop이 올 때마다 부름: 카메라를 켤지 끌지 맞춤 */
+function camSync() {
+  if (!LIVE) return;
+  if (camWanted()) {
+    camAttach();
+    if (!cam.streaming && !cam.pending) { cam.pending = true; cam.times = []; }
+  } else {
+    if (cam.streaming) sendToServer({ type: 'stream_end' });
+    cam.streaming = cam.pending = false;
+    camOff();
+  }
+}
+
+async function camLoadModel() {
+  const { FilesetResolver, HolisticLandmarker } = await import(`${MP_URL}/vision_bundle.mjs`);
+  const files = await FilesetResolver.forVisionTasks(`${MP_URL}/wasm`);
+  const make = delegate => HolisticLandmarker.createFromOptions(files, {
+    baseOptions: { modelAssetPath: MP_MODEL, delegate },
+    runningMode: 'VIDEO',
+  });
+  try { return await make('GPU'); } catch { return await make('CPU'); }
+}
+
+/* 지금 화면의 웹캠 자리에 영상을 넣고, 카메라와 MediaPipe를 준비 */
+async function camAttach() {
+  const slot = document.querySelector('#customer .cam-mini, #customer .cam:not(.cam--off) .cam-frame');
+  if (!cam.video) {
+    cam.video = document.createElement('video');
+    Object.assign(cam.video, { muted: true, playsInline: true, autoplay: true, className: 'cam-video' });
+  }
+  if (slot && cam.video.parentNode !== slot) { slot.classList.add('has-video'); slot.prepend(cam.video); }
+  if (!cam.landmarker && !cam.loading) {
+    cam.loading = camLoadModel()
+      .then(lm => { cam.landmarker = lm; })
+      .catch(err => console.warn('[웹캠] MediaPipe를 불러오지 못함', err))
+      .finally(() => { cam.loading = null; });
+  }
+  if (cam.opening) return;   // 카메라를 켜는 중
+  if (!cam.media) {
+    cam.opening = true;
+    try {
+      cam.media = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+    } catch (err) {
+      console.warn('[웹캠] 카메라를 켜지 못함', err);
+      cam.media = null;
+      if (CAM_SCREENS.includes(state.screen)) go('B1');   // 카메라가 켜지지 않아요
+      return;
+    } finally { cam.opening = false; }
+    if (!camWanted()) { camOff(); return; }   // 기다리는 동안 화면이 바뀜
+    cam.media.getVideoTracks()[0].onended = () => { camOff(); if (CAM_SCREENS.includes(state.screen)) go('B1'); };
+    cam.video.srcObject = cam.media;
+  }
+  cam.video.play().catch(() => {});
+  if (!cam.raf) cam.raf = requestAnimationFrame(camTick);
+}
+
+function camOff() {
+  cancelAnimationFrame(cam.raf);
+  cam.raf = 0;
+  cam.media?.getTracks().forEach(t => t.stop());
+  cam.media = null;
+  if (cam.video) cam.video.srcObject = null;
+  cam.lastTime = -1;
+  cam.bad = {}; cam.good = {};
+}
+
+const r4 = v => Math.round(v * 1e4) / 1e4;
+const camPoints = (list, n) => list?.[0]?.length === n
+  ? list[0].map(p => [r4(p.x), r4(p.y), r4(p.z)])
+  : Array.from({ length: n }, () => [null, null, null]);
+
+function camTick() {
+  cam.raf = requestAnimationFrame(camTick);
+  const v = cam.video;
+  if (!cam.landmarker || !v || v.readyState < 2 || v.currentTime === cam.lastTime) return;
+  const now = performance.now();
+  if (now - (cam.times.at(-1) ?? 0) < 1000 / CAM_MAX_FPS - 3) return;   // 초당 30장까지만 (웹캠이 더 빨라도)
+  cam.lastTime = v.currentTime;
+  let res;
+  try { res = cam.landmarker.detectForVideo(v, now); } catch (err) { console.warn('[웹캠] 좌표 뽑기 실패', err); return; }
+  const frame = [...camPoints(res.poseLandmarks, 33), ...camPoints(res.leftHandLandmarks, 21), ...camPoints(res.rightHandLandmarks, 21)];
+  cam.times.push(now);
+  if (cam.times.length > 30) cam.times.shift();
+  camHints(res, now);
+  if (cam.pending && cam.times.length >= 20) {
+    // 처음 몇 장은 모델이 막 시작해서 느림 → 버리고, 남은 간격의 중앙값으로 속도를 셈
+    const gaps = cam.times.slice(5).map((t, i, a) => i ? t - a[i - 1] : null).slice(1).sort((x, y) => x - y);
+    const fps = Math.round(1000 / gaps[gaps.length >> 1]);
+    const a5 = state.screen === 'A5';
+    sendToServer({
+      type: 'stream_start', fps, width: v.videoWidth, height: v.videoHeight,
+      insert_index: a5 && state.slotMode !== 'replace' ? state.slot : null,
+      edit_index: a5 && state.slotMode === 'replace' ? state.slot : null,
+    });
+    cam.pending = false;
+    cam.streaming = true;
+  }
+  if (cam.streaming) sendToServer({ type: 'stream_frames', frames: [frame] });
+}
+
+/* 몸 위치 안내: 어깨는 항상, 팔꿈치·손목·손은 손동작 중(motion)일 때만 봄.
+   아래로 나간 것은 손을 내린 것일 수 있어서 위·왼쪽·오른쪽으로 잘린 것만 셈 */
+const POSE_IDX = { leftShoulder: 11, rightShoulder: 12, leftElbow: 13, rightElbow: 14, leftWrist: 15, rightWrist: 16 };
+function camHints(res, now) {
+  const pose = res.poseLandmarks?.[0];
+  const seen = p => p && p.x >= 0 && p.x <= 1 && p.y >= 0 && p.y <= 1 && (p.visibility ?? 1) >= 0.5;
+  const outSide = p => !p || p.x < 0 || p.x > 1 || p.y < 0;
+  const badNow = {};
+  for (const part of ['leftShoulder', 'rightShoulder']) badNow[part] = cam.noBody || !seen(pose?.[POSE_IDX[part]]);
+  if (cam.motion && pose) {
+    for (const side of ['left', 'right']) {
+      const elbow = pose[POSE_IDX[side + 'Elbow']], wrist = pose[POSE_IDX[side + 'Wrist']];
+      badNow[side + 'Elbow'] = outSide(elbow);
+      badNow[side + 'Wrist'] = outSide(wrist);
+      const raised = seen(wrist) && elbow && wrist.y < elbow.y;   // 손을 든 쪽인데 손을 못 찾음
+      badNow[side + 'Hand'] = raised && !res[side + 'HandLandmarks']?.[0]?.length;
+    }
+  }
+  const show = [];
+  for (const part of Object.keys(MOCK.bodyParts)) {
+    if (badNow[part]) { cam.bad[part] ??= now; delete cam.good[part]; }
+    else if (cam.bad[part] !== undefined) { cam.good[part] ??= now; if (now - cam.good[part] >= HINT_HIDE_MS) { delete cam.bad[part]; delete cam.good[part]; } }
+    if (cam.bad[part] !== undefined && (cam.noBody || now - cam.bad[part] >= HINT_SHOW_MS)) show.push({ part });
+  }
+  const key = show.map(p => p.part).join();
+  if (key !== cam.hint) { cam.hint = key; setPoseHint(show); }
+}
+
+function camClearHints() {
+  cam.motion = cam.noBody = false;
+  cam.bad = {}; cam.good = {}; cam.hint = '';
+  setPoseHint([]);
+  clearTimeout(noteTimer);
+  document.getElementById('hand-note')?.classList.remove('is-on');
+}
+
+/* 서버 → 화면 (웹캠 관련) */
+Object.assign(HANDLERS.customer, {
+  motion: m => {
+    cam.motion = !!m.in_motion;
+    clearTimeout(cam.idleTimer);
+    if (m.in_motion) {
+      if (state.screen === '03') go('02');   // 입력 끝 화면에서 다시 수어를 시작함
+      return;
+    }
+    if (state.screen !== '02') return;
+    showHandNote();                          // 손을 내렸어요. 다음 단어를 해 주세요
+    cam.idleTimer = later(() => {            // 새 단어 없이 시간이 지나면 입력 끝 화면
+      if (state.screen === '02' && !cam.motion && captured.length) go('03');
+    }, CAM_IDLE_MS);
+  },
+  no_body: m => { cam.noBody = !!m.lost; },
+  stream_stop: () => {
+    cam.streaming = cam.pending = false;
+    cam.stopped = true;                      // 다음 state가 오면 다시 시작할 수 있음
+    camClearHints();
+    camOff();
+  },
+  word_result: m => {
+    const word = m.status === 'confirmed' ? m.word : null;   // 후보(candidates)는 아직 고르는 화면이 없어 "알 수 없는 단어"로 보임
+    if (state.screen === 'A5') {
+      state.newWord = word;
+      const chip = document.getElementById('newWordChip'), ok = document.getElementById('newWordOk');
+      if (chip) { chip.textContent = word ?? MOCK.unknownWord; chip.classList.add('is-on'); }
+      if (ok) ok.disabled = !word;
+      cam.a5Done = true;                     // 첫 단어만 그 자리에 들어감 → 여기서 멈춤
+      camSync();
+      return;
+    }
+    if (state.screen === '02' || state.screen === '03') {
+      captured[m.index] = word;
+      if (state.screen === '02') drawChips(); else go('02');
+    }
+  },
+});
+{
+  const onState = HANDLERS.customer.state;
+  HANDLERS.customer.state = m => {
+    onState(m);
+    cam.stopped = false;
+    if ((state.screen === '02' || state.screen === '03') && Array.isArray(m.words)) {   // 단어 목록은 서버 기준
+      captured = m.words.map(w => w.status === 'confirmed' || w.status === 'picked' ? w.word : null);
+      if (document.getElementById('chips')) document.getElementById('chips').innerHTML = captured.map(chipHTML).join('');
+    }
+    camSync();
   };
 }
 
@@ -2315,6 +2553,7 @@ function mockNewWord() {
   const chip = document.getElementById('newWordChip'), ok = document.getElementById('newWordOk');
   if (chip) { chip.textContent = '[ 새로 찍은 단어가 여기 떠요 ]'; chip.classList.remove('is-on'); }
   if (ok) ok.disabled = true;
+  if (LIVE) { cam.a5Done = false; return; }   // 서버 모드: 웹캠으로 새 단어를 받음 (render 뒤 camSync가 stream_start)
   later(() => {
     state.newWord = MOCK.newWords[newWordTry++ % MOCK.newWords.length];
     if (chip) { chip.textContent = state.newWord; chip.classList.add('is-on'); }
@@ -2412,6 +2651,7 @@ function finishAnswer() {
 
 /* 인식된 단어(captured)는 02 → 03으로 이어짐. 새 상담(01에서 시작)일 때만 비움 */
 function startCaptureDemo() {
+  if (LIVE) return;   // 서버 모드: 웹캠과 서버가 단어·안내를 정함 (camSync)
   scheduleNextWord(2500);
   // 임시: 몸이 잘려 보이는 상황을 흉내 (왼쪽 어깨가 잘림 → 사라짐 → 오른쪽 팔꿈치가 안 보임 → 사라짐)
   later(() => setPoseHint([{ part: 'leftShoulder' }]), 1000);
@@ -2431,6 +2671,7 @@ function undoLastWord() {
     scheduleAnswerWord(2500);
     return;
   }
+  if (LIVE && captured.length) sendToServer({ type: 'word_edit', op: 'delete', index: captured.length - 1 });   // 서버 단어 목록에서도 지움
   if (state.screen === '03') {
     captured.pop();
     go('02');
@@ -2441,7 +2682,7 @@ function undoLastWord() {
   drawChips();
   clearTimeout(noteTimer);
   document.getElementById('hand-note').classList.remove('is-on');
-  scheduleNextWord(2500);   // 임시 동작: 지운 단어를 다시 하면 바로 인식된 것처럼 보여 줌
+  if (!LIVE) scheduleNextWord(2500);   // 임시 동작: 지운 단어를 다시 하면 바로 인식된 것처럼 보여 줌
 }
 
 /* 예시 영상 자리: 단어가 차례로 강조됨 (실제 영상이 들어오기 전 임시) */
@@ -2478,6 +2719,7 @@ function render() {
     $staff.innerHTML = s.staff();
   }
   s.mount?.();
+  camSync();   // 서버 모드: 이 화면에서 웹캠을 켤지 끌지
 }
 
 /* 버튼 연결: data-go → 화면 이동, data-card → 직원 카드 (화면별 규칙은 추가 예정) */
@@ -2514,7 +2756,7 @@ document.addEventListener('click', e => {
   if (pick) captured[state.wordIndex] = pick.dataset.pick;                            // A3 후보로 바꾸기
   const slot = e.target.closest('[data-slot]');
   if (slot) { state.slot = +slot.dataset.slot; state.slotMode = slot.dataset.slotMode || 'insert'; }   // + 를 누른 자리(A5에서 쓸 값)
-  if (e.target.closest('[data-retry-word]')) { mockNewWord(); return; }               // A5 [다시 하기]
+  if (e.target.closest('[data-retry-word]')) { mockNewWord(); camSync(); return; }               // A5 [다시 하기]
   if (e.target.closest('[data-commit-word]')) {                                       // A5 [이 단어 넣기]
     if (!state.newWord) return;
     if (state.slotMode === 'replace') captured[state.slot] = state.newWord;
