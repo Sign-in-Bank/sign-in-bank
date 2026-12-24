@@ -434,6 +434,10 @@ async def ws_endpoint(ws: WebSocket, role: str):
                 await ws.send_json(e.to_message())
     except WebSocketDisconnect:
         pass
+    except RuntimeError as e:
+        # 다른 메시지를 보내다가 이 연결이 끊긴 걸 먼저 알게 된 경우 (탭을 닫음 등). 오류가 아니라 정상 종료
+        if "not connected" not in str(e).lower():
+            raise
     finally:
         clients[role].discard(ws)
         # 스트림 도중 끊기면 하던 단어만 버린다. 인식된 단어 목록(session)은 그대로라 새로고침해도 남는다.
