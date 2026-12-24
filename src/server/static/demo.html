@@ -47,6 +47,8 @@
   #c-card summary { text-decoration:underline; cursor:pointer; }
   #c-card a { color:#075e67; }
   #c-card .signs { font-size:14px; margin:10px 0; line-height:1.8; }
+  .example { margin:8px 0; padding:8px 10px; background:#eff6ff; border-radius:8px; font-size:15px; line-height:1.7; }
+  .example small { display:block; color:var(--muted); font-size:11px; }
 </style>
 </head>
 <body>
@@ -112,6 +114,8 @@
     <div class="block">
       <div class="label">② 카드 보내기</div>
       <div id="s-cards"></div>
+      <div class="label" style="margin-top:8px">고객 화면에 떠 있는 카드</div>
+      <div id="s-shown" class="log">없음</div>
     </div>
 
     <div class="block">
@@ -188,6 +192,7 @@ function onMessage(role, m) {
       }
       state = m; renderBar(role);
       if (role === 'customer') { renderWords(); renderCamera(); }
+      else renderShown(m.pending_card);
       break;
     case 'status':
       busy[role] = m.busy ? m.stage : null; renderBar(role);
@@ -253,6 +258,7 @@ function renderCard(card) {
   const title = document.createElement('b');
   title.textContent = card.question || card.text || card.id;
   box.append(title);
+  if (card.example && card.example.length) box.append(exampleBox(card.example));
   if (card.image) {
     const img = document.createElement('img');
     img.src = '/card-images/' + encodeURIComponent(card.image.split('/').pop());
@@ -313,6 +319,32 @@ function renderCard(card) {
       refs.append(detail);
     }
   });
+}
+
+function exampleBox(lines) {
+  // 시연용 가상 고객 데이터 (카드 목록, 받는 분, 받을 돈). 서버가 카드에 붙여 보냄
+  const ex = document.createElement('div');
+  ex.className = 'example';
+  for (const line of lines) {
+    const d = document.createElement('div');
+    d.textContent = line;
+    ex.append(d);
+  }
+  const note = document.createElement('small');
+  note.textContent = '시연용 가상 정보';
+  ex.append(note);
+  return ex;
+}
+
+function renderShown(card) {
+  // 직원 패널: 지금 고객 화면에 떠 있는 카드
+  const box = $('s-shown');
+  if (!card) { box.textContent = '없음'; return; }
+  box.replaceChildren();
+  const b = document.createElement('b');
+  b.textContent = `${card.id} · ${card.question || card.text || ''}`;
+  box.append(b);
+  if (card.example && card.example.length) box.append(exampleBox(card.example));
 }
 
 const CAMERA = {
