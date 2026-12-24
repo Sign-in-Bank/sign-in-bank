@@ -170,7 +170,8 @@ function sign(test, word) {
 const STAGE = { recognize: '인식하는 중…', summary: '문장 정리하는 중…' };
 
 function renderBar(role) {
-  const label = state ? `단계: ${state.label} · ${state.round}회차` : '';
+  const fails = state && state.fails ? ` · 연달아 실패 ${state.fails}/${state.fail_limit}` : '';
+  const label = state ? `단계: ${state.label} · ${state.round}회차${fails}` : '';
   let b = busy[role] ? ` <span class="busy">${STAGE[busy[role]] || '처리 중…'}</span>` : '';
   if (role === 'customer' && motion) b += ' <span class="busy">✋ 손동작 보는 중…</span>';
   $(`${P[role]}-bar`).innerHTML = label + b;
@@ -224,6 +225,17 @@ function onMessage(role, m) {
       break;
     case 'handoff':
       $(`${P[role]}-err`).textContent = `수어 상담사 연결을 요청했어요 (${m.by === 'customer' ? '고객' : '직원'})`;
+      break;
+    case 'retry':
+      // 프론트 기획: 1번째는 단순 재시도, 2번째는 하는 방법 안내
+      if (role === 'customer') $('c-sent').textContent = m.fails === 1
+        ? '알아듣지 못했어요. 한 번 더 해 주세요'
+        : '아직 알아듣지 못했어요. 조금 더 천천히, 팔 길이만큼 떨어져서 해 주세요';
+      else appendLog('s-answers', `고객 입력 실패 ${m.fails}번째 (${esc(m.reason)}) → 다시 하는 중`);
+      break;
+    case 'fallback':
+      if (role === 'customer') renderIntents();
+      else appendLog('s-answers', `고객 입력이 ${m.fails}번 연달아 실패 → 그림 버튼 화면으로 바꿈`);
       break;
     case 'stream_stop':
       // 서버가 화면이 바뀌었다고 자르기를 멈춤 → 프레임 보내기를 멈추고 카메라를 끔
@@ -369,12 +381,32 @@ function answer(cardId, value) {
   $('c-card').innerHTML = '답을 보냈어요.';
 }
 
+const INTENTS = [  // 시연용 예시. 실제 그림 버튼은 프론트 화면
+  ['카드 분실', '카드를 잃어버렸어요'], ['이체', '돈을 보내고 싶어요'], ['착오송금', '돈을 잘못 보냈어요'],
+  ['적금 해지', '적금을 깨고 싶어요'], ['환전', '돈을 바꾸고 싶어요'], ['새 통장', '통장을 만들고 싶어요'],
+];
+
+function renderIntents() {
+  $('c-sent').textContent = '수어 대신 그림으로 골라 주세요';
+  $('c-card').innerHTML = '<div class="card"><b>어떤 일로 오셨어요?</b><div style="margin-top:8px">' +
+    INTENTS.map(([v, text]) =>
+      `<button class="primary" onclick="pickIntent('${esc(v)}','${esc(text)}')">${esc(text)}</button>`).join('') +
+    '</div></div>';
+}
+
+function pickIntent(value, text) {
+  send('customer', { type: 'intent', value, text });
+  $('c-card').textContent = '직원에게 보냈어요.';
+}
+
 function renderSummary(m) {
   const words = m.words.map((w, i) => w ?? `<span style="color:var(--red)">[${i + 1}번 미인식]</span>`).join(' / ');
   const pass = m.guard === 'pass';
-  const tag = `<span class="tag ${pass ? 'pass' : 'fail'}">${pass ? '검사 통과' : '문장 없음: ' + esc(m.guard)}</span>`;
+  const tag = m.intent ? '<span class="tag pass">그림 버튼</span>'
+    : `<span class="tag ${pass ? 'pass' : 'fail'}">${pass ? '검사 통과' : '문장 없음: ' + esc(m.guard)}</span>`;
   const sentence = pass ? `<div>문장: <b>${esc(m.sentence)}</b></div>` : '';
-  const html = `<div class="summary"><div>${m.round}회차 ${tag}</div>${sentence}<div>원래 단어: ${words}</div></div>`;
+  const intent = m.intent ? `<div>그림 버튼으로 고른 용건: <b>${esc(m.intent.text)}</b></div>` : '';
+  const html = `<div class="summary"><div>${m.round}회차 ${tag}</div>${sentence}${intent}<div>원래 단어: ${words || '없음'}</div></div>`;
   const box = $('s-summary');
   box.innerHTML = (box.textContent === '아직 없음' ? '' : box.innerHTML) + html;
 }
@@ -387,7 +419,8 @@ function appendLog(id, html) {
 function updateButtons() {
   const s = state ? state.state : 'WAITING';
   const working = !!busy.customer;
-  $('btn-done').disabled = working || !(s === 'INPUT');
+  // 단어가 없어도 [다 말했어요]를 누를 수 있음 (서버가 실패로 셈). 그림 버튼 화면에서는 막음
+  $('btn-done').disabled = working || !!(state && state.fallback) || !['WAITING', 'INPUT', 'SENT'].includes(s);
   $('btn-send').disabled = working || s !== 'REVIEW';
   document.querySelectorAll('#s-cards button').forEach(b => b.disabled = !(s === 'SENT' || s === 'CARD'));
 }

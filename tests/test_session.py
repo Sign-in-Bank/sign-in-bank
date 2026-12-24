@@ -72,9 +72,8 @@ def test_error_result_still_delivers():
 
 def test_done_without_words():
     s = Session()
-    with pytest.raises(SessionError) as e:
-        s.done()
-    assert e.value.code == "bad_state"  # 아직 입력 전
+    r = s.done()  # 아직 아무것도 인식 안 됨 → 오류가 아니라 실패 1번 (test_fail_retry.py)
+    assert r["type"] == "retry" and r["reason"] == "no_words" and s.state == State.WAITING
 
 
 def test_send_twice_is_blocked():
