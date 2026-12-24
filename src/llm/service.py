@@ -5,8 +5,8 @@ from src.llm.prompt import load_pairs
 import json
 from pathlib import Path
 
-SHOTS = 4
-FEWSHOT_PATH = Path(__file__).resolve().parents[2] / "assets/scenarios/llm_fewshot_v1.jsonl"  # 예시 수. 단계 4에서 정한 값으로 바꾼다
+SHOTS = 8  # 예시 수
+FEWSHOT_PATH = Path(__file__).resolve().parents[2] / "assets/scenarios/llm_fewshot_v2.jsonl"
 _examples = None
 
 

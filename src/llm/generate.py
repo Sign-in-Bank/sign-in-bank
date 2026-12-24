@@ -6,7 +6,7 @@ import urllib.request
 from src.llm.prompt import FIELDS, build_messages
 
 URL = "http://localhost:11434/api/chat"
-MODEL = "qwen2.5:3b"
+MODEL = "midm-2.0-mini:Q4_K_M"  # 팀 드라이브 06_LLM/모델의 gguf와 Modelfile.midm으로 등록
 SCHEMA = {"type": "object",
           "properties": {name: {"type": "string"} for name in FIELDS},
           "required": FIELDS}
