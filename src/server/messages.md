@@ -1,5 +1,6 @@
-# 서버 메시지 약속 (초안 v0.8)
+# 서버 메시지 약속 (초안 v0.9)
 
+> v0.9: **연달아 3번 알아듣지 못하면 그림 버튼 화면** (프론트 기획). `done`이 `retry`/`fallback`을 돌려줄 수 있음, `intent`(그림 버튼으로 고른 용건), `state.fails`·`fallback`
 > v0.8: 시연용 가상 고객 데이터(`assets/demo_customer.json`)를 카드에 예시 글(`example`)로 붙임 (S1-3, S1-4 카드 끝자리 / S3-6 받는 분·금액 / S5-5 받을 돈)
 > v0.7: 실제 `cards.json`(#58)과 지금 코드에 맞춤. 기획에서 **버튼·키패드로 값 받기 화면이 빠져서** 키패드·입력 칸·가상 고객 데이터·`scenario`·`interpreter` 제안을 뺌. 수어 통역 요청은 공통-2 카드의 버튼으로
 > v0.6: 기획서 반영(시연 S1·S3·S5), **카메라 켜고 끄기**(`state.camera`, `stream_stop`), 수어로 답하는 카드(`sign`, `reply_to`)
@@ -71,8 +72,11 @@ CARD에서 수어로도 답하는 카드(`"sign": true`)면 → 수어를 하는
 | `stream_stop` | 서버 → 고객 | 화면이 바뀌어서 서버가 자르기를 멈춤 → 프레임 보내기 멈추기 |
 | `word_pick` | 고객 → 서버 | 후보 중 하나 고름 |
 | `word_edit` | 고객 → 서버 | 기존 단어를 후보로 교체·삭제 |
-| `done` | 고객 → 서버 | 다 말했어요 → 마지막 확인으로 |
+| `done` | 고객 → 서버 | 다 말했어요 → 마지막 확인으로 (알아들은 게 없으면 `retry`/`fallback`) |
 | `review` | 서버 → 고객 | 마지막 확인할 단어 목록 |
+| `retry` | 서버 → 두 패널 | 알아들은 게 없어서 다시 하기 (몇 번째인지) |
+| `fallback` | 서버 → 두 패널 | 연달아 3번 실패 → 그림 버튼 화면으로 |
+| `intent` | 고객 → 서버 | 그림 버튼 화면에서 고른 용건 → 직원에게 `summary` |
 | `send` | 고객 → 서버 | 확인 끝, 직원에게 보내기 (이때 문장 정리) |
 | `sent` | 서버 → 고객 | 직원에게 보냈어요 |
 | `summary` | 서버 → 직원 | 원래 단어 + 검사 결과 (+ 통과 시 문장, 카드에 대한 답이면 `reply_to`) |
@@ -168,7 +172,7 @@ CARD에서 수어로도 답하는 카드(`"sign": true`)면 → 수어를 하는
 |---|---|---|---|
 | `on` | 처음 화면(WAITING), 입력 중(INPUT), **수어로도 답하는 카드**(`sign: true`) | 카메라 켜고 `stream_start` → 프레임 보내기 | 받음 |
 | `button` | 마지막 확인(REVIEW), 직원 답 기다림(SENT) | 카메라 꺼 둠. 고객이 `[+ 다시 촬영]`·`[수어로 말하기]`를 누를 때만 켜고 `stream_start` | 직접 시작하면 받음 |
-| `off` | **버튼 카드**(CARD), 보내는 중, 넘김(HANDOFF) | 카메라 끄기, 프레임 보내지 않기 | `stream_start`·`word_segment`는 `bad_state` |
+| `off` | **버튼 카드**(CARD), 보내는 중, 넘김(HANDOFF), **그림 버튼 화면**(`fallback`) | 카메라 끄기, 프레임 보내지 않기 | `stream_start`·`word_segment`는 `bad_state` |
 
 화면이 바뀌면 서버가 하던 자르기를 멈추고 알려 줍니다.
 ```json
@@ -203,6 +207,41 @@ CARD에서 수어로도 답하는 카드(`"sign": true`)면 → 수어를 하는
  "words": [{"index": 0, "word": "카드", "status": "confirmed", "candidates": []},
            {"index": 1, "word": null, "status": "unknown", "candidates": [{"word": "돈", "prob": 0.2, "score": 0.2}]}]}
 ```
+
+### 알아듣지 못했을 때: retry → fallback → intent (프론트 기획)
+
+**실패 1번**: [다 말했어요](`done`)를 눌렀는데 이번 답변에서 **인식된 단어가 하나도 없거나, 전부 미인식(`unknown`)**일 때
+- 세지 않는 것: 일부만 미인식, 후보(`candidates`)를 아직 안 고름, 문장 생성 실패 (모두 인계 대상 아님)
+- **연달아** 셉니다. 단어가 하나라도 인식된 채로 [다 말했어요]를 누르면 **0으로** 돌아갑니다
+- 화면은 단어가 없어도 [다 말했어요]를 누를 수 있게 해 주세요 (몸이 안 보여 인식 자체가 안 된 경우도 이렇게 셈)
+- 횟수 기준은 3 (환경 변수 `SIB_FAIL_LIMIT`로 바꿀 수 있음. 정확도가 낮으면 2로)
+
+1·2번째 실패 → 두 패널
+```json
+{"type": "retry", "fails": 1, "fail_limit": 3, "reason": "all_unknown"}
+```
+- `reason`: `no_words`(인식된 단어 없음) / `all_unknown`(전부 미인식)
+- 서버는 미인식 칸을 비우고 입력 중(INPUT, 카메라 켜짐)으로 둡니다
+- 화면 안내 (프론트 기획): 1번째 "알아듣지 못했어요. 한 번 더 해 주세요", 2번째 "아직 알아듣지 못했어요. 조금 더 천천히, 팔 길이만큼 떨어져서 해 주세요"
+
+3번째 실패 → 두 패널
+```json
+{"type": "fallback", "mode": "buttons", "fails": 3, "reason": "no_words"}
+```
+- `state.fallback = "buttons"`, 카메라 꺼짐. 이 동안 수어(`stream_start`, `word_segment`)와 `done`은 `bad_state`
+
+그림 버튼으로 용건을 고르면 고객 → 서버
+```json
+{"type": "intent", "value": "카드 분실", "text": "카드를 잃어버렸어요"}
+```
+→ 직원에게 (단어 없이 용건만)
+```json
+{"type": "summary", "round": 2, "reply_to": null, "words": [], "unknown": [],
+ "guard": "none", "sentence": null, "source": "button", "gen_ms": null,
+ "intent": {"value": "카드 분실", "text": "카드를 잃어버렸어요"}}
+```
+→ 고객에게 `{"type": "sent", "guard": "none"}`. 단계는 SENT(직원이 카드를 보냄), 실패 횟수 0, 그림 버튼 화면 끝
+- `value`: 그림 버튼의 용건 이름 (화면이 정함, 50자 이내), `text`: 직원 화면에 보일 글 (없으면 `value`)
 
 ### send → sent (고객) + summary (직원)
 
@@ -311,11 +350,12 @@ CARD에서 수어로도 답하는 카드(`"sign": true`)면 → 수어를 하는
 {"type": "state", "state": "CARD", "label": "카드 응답 대기", "round": 1,
  "words": [{"index": 0, "word": "카드", "status": "confirmed", "candidates": []}],
  "pending_card": {"id": "decision_confirmation", "...": "..."},
- "camera": "off", "reply_to": null}
+ "camera": "off", "reply_to": null, "fails": 0, "fail_limit": 3, "fallback": null}
 ```
 - `pending_card`: 고객의 답을 기다리는 카드 (없으면 null)
 - `camera`: `on` / `button` / `off` (위 "카메라 켜고 끄기")
 - `reply_to`: 이번 회차가 수어로 답한 카드 id (없으면 null)
+- `fails`, `fail_limit`: 연달아 실패한 횟수와 기준(3), `fallback`: `"buttons"`면 그림 버튼 화면 (아니면 null)
 
 ### error
 
@@ -331,7 +371,7 @@ CARD에서 수어로도 답하는 카드(`"sign": true`)면 → 수어를 하는
 | `bad_state` | 지금 단계에서 할 수 없음 | false |
 | `bad_input` | 필수 값이 없거나 번호·선택지가 틀림 | false |
 | `already_sent` | 이미 보냈거나 보내는 중 | false |
-| `no_words` | 단어가 하나도 없음 | false |
+| `no_words` | 보낼 단어가 하나도 없음 (`send`). `done`은 이제 오류 대신 `retry`를 돌려줌 | false |
 | `recognize_failed` | 좌표 문제(`ValueError`: 모양이 틀림, 두 어깨가 안 보임)·인식 실패·시간 초과 | true |
 | `model_missing` | 모델 폴더나 파일이 없음 (`FileNotFoundError`) | false |
 | `stream_unavailable` | 실시간 자르기를 쓸 수 없음 (segment.py를 못 읽음) | false |

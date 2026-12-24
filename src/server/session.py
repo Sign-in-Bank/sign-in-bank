@@ -14,6 +14,7 @@ app.py가 메시지를 받으면 여기서 지금 단계에 할 수 있는지 �
     button  카메라를 꺼 둠. 고객이 [수어로 말하기]·[+ 다시 촬영]을 누를 때만 켬 (REVIEW, SENT)
     off     버튼·입력 화면. 카메라를 끄고 프레임을 받지 않음 (버튼 카드, 보내는 중, HANDOFF)
 """
+import os
 from enum import Enum
 
 
@@ -40,6 +41,9 @@ class SessionError(Exception):
 
 
 CERTAIN = ("confirmed", "picked")  # 맥락으로 쓸 수 있는 상태
+
+# 연달아 이만큼 실패하면 그림 버튼 화면으로 (프론트 규칙. 인식 정확도를 보고 2로 줄일 수 있음)
+FAIL_LIMIT = int(os.environ.get("SIB_FAIL_LIMIT", "3"))
 
 DEFAULT_OPTIONS = {
     "decision": [{"value": "yes", "text": "예"}, {"value": "no", "text": "아니요"}],
@@ -74,6 +78,8 @@ class Session:
         self.pending_card = None
         self.reply_to = None     # 이번 회차가 수어로 답한 카드 id
         self.history = []        # 회차별 기록 (보낸 단어, 카드, 답)
+        self.fails = 0           # 연달아 실패한 횟수 ([다 말했어요] 때 단어가 없거나 전부 미인식)
+        self.fallback = None     # "buttons"면 그림 버튼 화면 (수어를 받지 않음)
 
     # ---------- 공통 ----------
 
@@ -94,7 +100,7 @@ class Session:
 
     def camera_mode(self):
         """고객 화면의 카메라를 켤지: on / button / off (맨 위 설명)"""
-        if self.sending or self.state == State.HANDOFF:
+        if self.sending or self.state == State.HANDOFF or self.fallback:
             return "off"
         if self.state in (State.WAITING, State.INPUT):
             return "on"
@@ -109,7 +115,8 @@ class Session:
     def snapshot(self):
         return {"type": "state", "state": self.state.name, "label": self.state.value,
                 "round": self.round, "words": self.words_view(), "pending_card": self.pending_card,
-                "camera": self.camera_mode(), "reply_to": self.reply_to}
+                "camera": self.camera_mode(), "reply_to": self.reply_to,
+                "fails": self.fails, "fail_limit": FAIL_LIMIT, "fallback": self.fallback}
 
     # ---------- 단어 입력 ----------
 
@@ -117,6 +124,8 @@ class Session:
         """word_segment를 받을 수 있는지 미리 확인 (인식 함수 부르기 전에)"""
         if self.sending:
             raise SessionError("already_sent", "직원에게 보내는 중이에요")
+        if self.fallback:
+            raise SessionError("bad_state", "지금은 그림 버튼으로 골라 주세요. 수어는 받지 않아요")
         if self.state == State.CARD and not self._sign_card_waiting():
             raise SessionError("bad_state", "지금은 버튼으로 답하는 화면이에요. 수어는 받지 않아요")
         self._need(State.WAITING, State.INPUT, State.REVIEW, State.SENT, State.CARD)
@@ -225,11 +234,53 @@ class Session:
     # ---------- 확인과 전달 ----------
 
     def done(self):
-        self._need(State.INPUT, State.REVIEW)
-        if not self.words:
-            raise SessionError("no_words", "아직 입력한 단어가 없어요")
+        """[다 말했어요]. 단어가 없거나 전부 미인식이면 실패 1번 → retry, FAIL_LIMIT번째면 fallback.
+        단어가 하나라도 인식됐으면 실패 횟수를 0으로 하고 마지막 확인(review)으로"""
+        if self.fallback:
+            raise SessionError("bad_state", "지금은 그림 버튼으로 골라 주세요")
+        if self.state in (State.INPUT, State.REVIEW):
+            words = self.words
+        elif self.state in (State.WAITING, State.SENT) or self._sign_card_waiting():
+            words = []  # 이번 답변에서 아직 인식된 단어가 없음
+        else:
+            raise SessionError("bad_state", f"지금 단계({self.state.value})에서는 할 수 없어요")
+        if not words or all(w["status"] == "unknown" for w in words):
+            return self._attempt_failed("no_words" if not words else "all_unknown")
+        self.fails = 0
         self.state = State.REVIEW
         return {"type": "review", "words": self.words_view()}
+
+    def _attempt_failed(self, reason):
+        """이번 입력은 알아들은 게 없음. 미인식 칸은 비우고 다시 하게 한다"""
+        self.fails += 1
+        if self.state in (State.INPUT, State.REVIEW):
+            self.words = []
+            self.state = State.INPUT
+        if self.fails >= FAIL_LIMIT:
+            self.fallback = "buttons"
+            return {"type": "fallback", "mode": "buttons", "fails": self.fails, "reason": reason}
+        return {"type": "retry", "fails": self.fails, "fail_limit": FAIL_LIMIT, "reason": reason}
+
+    def pick_intent(self, value, text=None):
+        """그림 버튼 화면에서 고른 용건 → 직원에게 보낼 summary (단어 없이)"""
+        if not self.fallback:
+            raise SessionError("bad_state", "그림 버튼 화면이 아니에요")
+        if not isinstance(value, str) or not value.strip() or len(value) > 50:
+            raise SessionError("bad_input", "고른 용건(value)이 비었거나 너무 길어요")
+        text = text if isinstance(text, str) and text.strip() else value
+        self.round += 1
+        self.words = []
+        self.pending_card = None
+        self.reply_to = None
+        self.fallback = None
+        self.fails = 0
+        summary = {"type": "summary", "round": self.round, "reply_to": None,
+                   "words": [], "unknown": [], "guard": "none", "sentence": None,
+                   "source": "button", "gen_ms": None,
+                   "intent": {"value": value.strip(), "text": text.strip()[:100]}}
+        self.state = State.SENT
+        self.history.append({"round": self.round, "summary": summary, "cards": []})
+        return summary
 
     def start_send(self):
         """보낼 단어 목록 (미인식은 None). 이미 보냈거나 보내는 중이면 오류"""
@@ -292,4 +343,5 @@ class Session:
         self.state = State.HANDOFF
         self.sending = False
         self.pending_card = None
+        self.fallback = None
         return {"type": "handoff", "by": by}

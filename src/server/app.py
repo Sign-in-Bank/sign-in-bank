@@ -42,7 +42,7 @@ NO_BODY_SEC = 2.0  # 두 어깨가 이만큼 계속 안 잡히면 no_body 알림
 ROLES = ("customer", "staff")
 ALLOWED = {
     "customer": {"word_segment", "word_pick", "word_edit", "done", "send", "card_answer", "handoff",
-                 "stream_start", "stream_frames", "stream_end"},
+                 "stream_start", "stream_frames", "stream_end", "intent"},
     "staff": {"card", "handoff"},
 }
 
@@ -308,9 +308,20 @@ async def handle(role, msg):
         rerank_all()
 
     elif kind == "done":
-        review = session.done()
+        result = session.done()  # review / retry(알아들은 게 없음) / fallback(그림 버튼으로)
         await stop_stream("done")
-        await send_to("customer", review)
+        if result["type"] == "review":
+            await send_to("customer", result)
+        else:
+            log_event("attempt_failed", fails=result["fails"], reason=result["reason"],
+                      fallback=result["type"] == "fallback")
+            await send_both(result)  # 직원 화면도 고객이 몇 번째 다시 하는지 봄
+
+    elif kind == "intent":
+        summary = session.pick_intent(msg.get("value"), msg.get("text"))
+        log_event("intent", round=summary["round"], value=summary["intent"]["value"])
+        await send_to("staff", summary)
+        await send_to("customer", {"type": "sent", "guard": "none"})
 
     elif kind == "send":
         words = session.start_send()
