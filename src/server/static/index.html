@@ -1123,8 +1123,14 @@ function classify(words) {
 }
 /* 04에서 [다 맞아요 (보내기)]를 누르면, 고친 단어까지 포함한 최종 단어로 시나리오를 정함 */
 function applyClassification() {
+  if (LIVE) { state.cls = null; state.scenario = null; return; }
   state.cls = classify(captured.filter(w => w !== null));
   state.scenario = SCENARIOS[state.cls.key] ? state.cls.key : null;   // 아직 만들지 않은 시나리오는 "모름"으로 둠
+}
+function applyServerClassification(cls) {
+  if (!cls) return;   // 그림으로 직접 고른 용건은 그대로 유지
+  state.cls = cls;
+  state.scenario = SCENARIOS[cls.key] ? cls.key : null;
 }
 /* 새 상담이 시작될 때 고객이 고른 값을 모두 비움 */
 function resetConsult() {
@@ -2340,6 +2346,7 @@ const HANDLERS = {
     retry:    m => serverGo(applyDoneResult(m)),
     fallback: m => serverGo(applyDoneResult(m)),
     sent:     m => {                                                        // 직원에게 보냄. 문장이 만들어지지 않았으면 B2
+      applyServerClassification(m.classification);
       if (state.screen === '05' || state.screen === 'A6' || state.screen === 'B3')
         serverGo(m.guard === 'pass' || m.guard === 'none' ? '06' : 'B2');
     },
@@ -2349,7 +2356,7 @@ const HANDLERS = {
   },
   staff: {
     state:    m => { server.staffState = m; },
-    summary:  m => { server.summary = m; if (state.screen === '06' || state.screen === 'B2') render(); },
+    summary:  m => { server.summary = m; applyServerClassification(m.classification); if (state.screen === '06' || state.screen === 'B2') render(); },
     card_list: m => { server.cards = m.cards ?? []; },
     card_answer: m => { server.lastAnswer = m; console.info('[고객 답]', m.card_id, m.answer, m.text); },   // 직원 화면은 같은 페이지의 고객 화면 기준으로 이미 그려짐
     handoff:  () => { if (state.screen !== 'B6') serverGo('B6'); },
