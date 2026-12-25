@@ -103,6 +103,18 @@ def meaning_errors(words, toks, sentence):
         found.append("해 달라는 말을 지어냄")
     if "바꾸다" in words and re.search(r"(일본|미국|대만|홍콩|중국)(에서|으로|에)\s*돈", sentence):
         found.append("나라 돈이 아니라 장소가 됨")
+    if re.search(r"돈(을|은)?\s*(해지|해약)", sentence):
+        found.append("돈은 해지할 수 없음")
+    if re.search(r"(핸드폰|휴대폰)\s*(적금|예금|통장)", sentence):
+        found.append("'핸드폰 적금'처럼 붙은 말")
+    if "필요" in words and any(
+            t[1] == "EC" and t[0] in ("어야", "아야") and i + 1 < len(toks) and toks[i + 1][0] not in ("하", "되")
+            for i, t in enumerate(toks)):
+        found.append("'~려면'이 '~어야'로 바뀜")
+    if "여기" in words and not re.search(r"여기|이곳", sentence):
+        found.append("빠진 단어: 여기")
+    if "여행" in words and re.search(r"(일본|미국|대만|홍콩|중국)\s*카드", sentence):
+        found.append("내 카드가 그 나라 카드가 됨")
     return found
 
 
@@ -116,7 +128,7 @@ def question_matches(words, toks, sentence, request):
         return True
     if asks or ("가능" in words and "아니다" not in words):
         return is_question(sentence)
-    how = "방법" in words and (forms & {"뭐", "무엇"} or can_index(toks) is not None)
+    how = "방법" in words and (forms & {"뭐", "무엇", "어떻"} or can_index(toks) is not None)
     if how or request:  # "방법이 뭐예요?", "만들 수 있나요?"(원하다)
         return True
     return not (is_question(sentence) or "?" in sentence)  # 중간에 물어도 질문
@@ -144,10 +156,29 @@ def check(words, sentence):
         implied.add("다시")
     if "왜" in words and "이유" in in_sentence:
         implied.add("왜")
-    allowed = set(RULES["allow"])
+    when = "시간" in words and "언제" in in_sentence  # "영업은 언제 끝나요?"
+    if when:
+        implied.add("시간")
+    how_long = "시간" in words and "걸리" in in_sentence  # "시간이 얼마나 걸려요?"
+    if how_long and "얼마나" in in_sentence:
+        implied.add("얼마")
+    how = "방법" in words and "어떻" in in_sentence  # "어떻게 해지해요?"
+    if how:
+        implied.add("방법")
+    allowed = set(RULES["allow"]) | ({"어떻"} if how else set())
+    # "알다 + 없다"는 "모르겠어요"가 맞는 말이다
+    unknown = ("알다" in words and "모르" in in_sentence and not has_negation(toks)
+               and any(w in RULES["negation_inputs"] for w in words))
+    if unknown:
+        implied |= {"알다", *RULES["negation_inputs"]}
+        allowed.add("모르")
     for word, extra_forms in RULES["allow_with"].items():
         if word in words:
             allowed |= set(extra_forms)
+    if when:
+        allowed.add("언제")
+    if how_long:
+        allowed |= {"걸리", "얼마나"}
     if says_must(toks):  # "해야 돼요"
         allowed.add("되")
     missing = []
@@ -159,8 +190,8 @@ def check(words, sentence):
             missing.append(word)
     negation_forms = {form for form, _ in NEGATION}
     extra = sorted(in_sentence - allowed - negation_forms)
-    negation_ok = any(w in RULES["negation_inputs"] for w in words) == has_negation(toks)
-    question_ok = question_matches(words, toks, sentence, request)
+    negation_ok = unknown or any(w in RULES["negation_inputs"] for w in words) == has_negation(toks)
+    question_ok = question_matches(words, toks, sentence, request) or (when and is_question(sentence))
     reasons = []
     if not sentence.strip():
         reasons.append("문장이 비어 있음")
