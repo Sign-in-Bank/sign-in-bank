@@ -9,7 +9,6 @@ from fastapi.testclient import TestClient
 from src.recognition.segment import StreamSegmenter
 from src.server import app as A
 from src.server import event_log
-from src.server.session import Session
 
 FPS, W, H = 20, 640, 480
 START = {"type": "stream_start", "fps": FPS, "width": W, "height": H}
@@ -25,8 +24,7 @@ def body_frame():
 
 @pytest.fixture
 def client(monkeypatch, tmp_path):
-    monkeypatch.setattr(A, "session", Session())
-    monkeypatch.setattr(A, "stream", None)
+    monkeypatch.setattr(A, "rooms", {})  # 테스트마다 빈 상담방에서 시작 (주소에 room이 없으면 default 방)
     monkeypatch.setattr(event_log, "ENABLED", False)
     return TestClient(A.app)  # with를 쓰지 않아 모델을 미리 읽지 않는다
 
@@ -77,13 +75,13 @@ def test_no_alert_when_body_is_visible(client):
 
 
 def test_disconnect_drops_the_half_done_stream_but_keeps_recognized_words(client):
-    A.session.add_word({"status": "confirmed", "word": "카드", "candidates": []})
+    A.get_room(A.DEFAULT_ROOM).session.add_word({"status": "confirmed", "word": "카드", "candidates": []})
     with client.websocket_connect("/ws/customer") as ws:
         ws.receive_json()
         ws.send_json(START)
         ws.receive_json()
         ws.send_json({"type": "stream_frames", "frames": [body_frame()] * 10})
-    assert A.stream is None  # 하던 단어는 버렸다
+    assert A.get_room(A.DEFAULT_ROOM).stream is None  # 하던 단어는 버렸다
     with client.websocket_connect("/ws/customer") as ws:
         first = ws.receive_json()  # 새로 접속하면 지금까지의 단어 목록을 받는다
         assert [w["word"] for w in first["words"]] == ["카드"]
@@ -102,7 +100,7 @@ def test_old_connection_closing_late_does_not_drop_the_new_stream(client):
         new_ws.send_json(START)
         new_ws.receive_json()
         old.__exit__(None, None, None)  # 그다음 옛 연결이 닫힌다
-        assert A.stream is not None  # 새 스트림은 그대로
+        assert A.get_room(A.DEFAULT_ROOM).stream is not None  # 새 스트림은 그대로
         new_ws.send_json({"type": "stream_frames", "frames": [body_frame()] * 3})
         new_ws.send_json({"type": "stream_end"})
         drain(new_ws)

@@ -35,7 +35,7 @@ uvicorn src.server.app:app --reload
 2. 팀 드라이브 `08_맥락`에서 `cooc_v2.json`을 받아 `data/context/`에 둡니다
 3. 서버를 켜면 터미널에 `[handlers] 모델 묶음 demo500b_ensemble.json, 모델 2개, 단어 500개, 맥락 표 있음 …`이 나오면 준비 끝 (`SIB_RECIPE`를 따로 넣지 않아도 됨)
 
-4. LLM 문장 정리는 `src/llm/service.py`를 씁니다. 모델은 `d5a`라서 Ollama에 한 번 등록해야 합니다(등록 전에는 문장이 만들어지지 않고 단어만 갑니다). 팀 드라이브 `06_LLM/모델/`의 `d5a.gguf`를 받아, 같은 폴더에 `FROM ./d5a.gguf` 한 줄을 쓴 `Modelfile`을 만들고 `ollama create d5a -f Modelfile`을 실행합니다. `ollama list`에 `d5a`가 보이면 됩니다. `kiwipiepy`와 LLM 실행 환경이 필요해서, 없으면 터미널에
+4. LLM 문장 정리는 `src/llm/service.py`를 씁니다. `kiwipiepy`와 LLM 실행 환경이 필요해서, 없으면 터미널에
    `[handlers] LLM을 쓰지 못해서 가짜 문장으로 동작해요`가 나오고 가짜 문장으로 돌아갑니다. (`pip install -r requirements.txt`)
 
 ⚠️ `models/`는 `.gitignore`에 막혀 있지 않습니다. **모델 파일과 json은 커밋하지 마세요** (`git add .` 금지, `models/README.md`만).
@@ -63,6 +63,22 @@ $env:SIB_FAKE_LLM = "1"       # LLM 없이 가짜 문장으로
   함수 모양은 `messages.md`의 "handlers.py 함수 약속"을 보세요.
 - `cards/cards.json`이 있으면 그 카드를, 없으면 가짜 카드 2장을 씁니다.
 - 인식은 10초, 문장 정리는 35초가 넘으면 실패로 처리하고 화면의 "처리 중"을 끝냅니다.
+
+## 여러 사람이 동시에 (상담방)
+
+화면이 탭마다 방 번호를 만들어 `?room=번호`로 접속하면, 번호가 같은 고객·직원 화면끼리만 상담을 함께 씁니다 (`messages.md`의 "상담방").
+번호 없이 접속하면 예전처럼 `default` 방 하나를 씁니다.
+
+공개 주소로 열 때(발표장 체험) 서버를 켜기 전에:
+
+```powershell
+$env:SIB_PUBLIC = "1"            # 방 번호 없는 접속 거절
+$env:SIB_MAX_ROOMS = "30"        # 동시에 열 수 있는 상담 수 (LLM은 한 번에 한 문장이라 많으면 기다림이 길어짐)
+$env:SIB_CORS_ORIGINS = "https://우리-주소"   # 화면을 다른 주소에서 열 때만. 서버가 화면도 내보내면(/ui) 필요 없음
+```
+
+- `GET /rooms`: 지금 열린 상담 수 (내용은 안 보여 줌)
+- 아무도 안 붙은 지 10분이 지난 방은 지웁니다 (`SIB_ROOM_IDLE_SEC`)
 
 ## 알아듣지 못했을 때 (연달아 3번 → 그림 버튼)
 

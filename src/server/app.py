@@ -1,5 +1,9 @@
 """시연 서버: 한 페이지의 고객 패널과 직원 패널을 WebSocket으로 연결한다.
 
+상담방(room): 브라우저 탭마다 무작위 번호를 만들어 /ws/customer?room=번호, /ws/staff?room=번호로 접속하면
+같은 번호끼리만 상담 하나를 함께 쓴다. 그래서 여러 사람이 동시에 체험할 수 있다.
+번호를 안 붙이면 "default" 방 하나를 쓴다 (예전과 같음). 공개 배포(SIB_PUBLIC=1)에서는 번호가 꼭 있어야 한다.
+
 실행 (sign-in-bank 폴더에서):
     uvicorn src.server.app:app --reload
 브라우저: http://localhost:8000
@@ -12,12 +16,13 @@ import asyncio
 import csv
 import json
 import os
+import re
 import time
 from pathlib import Path
 
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, Query, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from src.llm.classify import CLASSIFY_ERROR, CLASSIFY_TIMEOUT, classify_inquiry
@@ -121,14 +126,14 @@ STREAM_OK = all(getattr(handlers, n, None) for n in ("new_segmenter", "frame_to_
 summarize = getattr(handlers, "summarize", None) or fake_summarize
 
 
-def rerank_all():
+def rerank_all(r):
     """다른 칸이 바뀌었을 때 저장해 둔 top5로 후보를 다시 고른다 (모델은 다시 안 돌림).
     고객이 고른 단어와 상태는 바꾸지 않는다"""
     if not rerank:
         return
-    for x in session.rerank_inputs():
+    for x in r.session.rerank_inputs():
         try:
-            session.apply_rerank(x["index"], rerank(x["top5"], x["prev_word"], x["context_words"]))
+            r.session.apply_rerank(x["index"], rerank(x["top5"], x["prev_word"], x["context_words"]))
         except Exception as e:
             print(f"[app] {x['index']}번 칸 후보 다시 고르기 실패: {type(e).__name__}: {e}")
 
@@ -142,27 +147,89 @@ CORS_ORIGINS = [o.strip() for o in os.environ.get("SIB_CORS_ORIGINS", "*").split
 app.add_middleware(CORSMiddleware, allow_origins=CORS_ORIGINS, allow_methods=["GET", "POST"],
                    allow_headers=["Content-Type"])
 DEMO = demo_data.load()  # 시연용 가상 고객 데이터 (assets/demo_customer.json)
-session = Session()
-clients = {role: set() for role in ROLES}
-stream = None  # 실시간 자르기 중이면 {"seg", "width", "height", "fps", "ins", "edit", "motion", "lost", "ws"}
-stopped = False  # 서버가 화면이 바뀌어 자르기를 멈춤 → 고객이 다음 stream_start를 보내기 전까지 늦은 프레임은 버림
+
+# ---------- 상담방 ----------
+
+PUBLIC = os.environ.get("SIB_PUBLIC") == "1"                          # 공개 배포: 방 번호 필수
+MAX_ROOMS = int(os.environ.get("SIB_MAX_ROOMS", "30"))                # 동시에 열 수 있는 상담 수
+ROOM_IDLE_SEC = float(os.environ.get("SIB_ROOM_IDLE_SEC", "600"))     # 아무도 안 붙은 방을 지우기까지 (초)
+MAX_TABS = int(os.environ.get("SIB_MAX_TABS", "4"))                   # 한 방, 한 패널에 붙을 수 있는 탭 수
+MAX_MSG_CHARS = int(os.environ.get("SIB_MAX_MSG_CHARS", "2000000"))   # 메시지 하나의 최대 길이 (글자)
+DEFAULT_ROOM = "default"
+ROOM_RE = re.compile(r"^[A-Za-z0-9_-]{8,64}$")                       # 화면이 crypto.randomUUID()로 만듦
 
 
-async def send_to(role, message):
-    """한 패널(연결된 탭 전부)에 보내기. 끊긴 연결은 정리"""
+class Room:
+    """상담 한 건: 상태(session), 붙어 있는 탭(clients), 하던 실시간 자르기(stream)"""
+
+    def __init__(self, rid):
+        self.id = rid
+        self.session = Session()
+        self.clients = {role: set() for role in ROLES}
+        self.stream = None  # 실시간 자르기 중이면 {"seg", "width", "height", "fps", "ins", "edit", "motion", "lost", "ws"}
+        self.stopped = False  # 서버가 화면이 바뀌어 자르기를 멈춤 → 다음 stream_start 전까지 늦은 프레임은 버림
+        self.seen = time.monotonic()
+
+    def empty(self):
+        return not any(self.clients.values())
+
+    def reset(self):
+        self.session = Session()
+        self.stream = None
+        self.stopped = False
+
+
+rooms = {}
+
+
+def room_id(value):
+    """주소의 ?room= 값 확인. 없으면 default 방 (공개 배포에서는 오류)"""
+    if not value:
+        if PUBLIC:
+            raise SessionError("bad_room", "상담방 번호가 없어요. 화면을 새로고침해 주세요")
+        return DEFAULT_ROOM
+    if value != DEFAULT_ROOM and not ROOM_RE.match(value):
+        raise SessionError("bad_room", "상담방 번호 형식이 틀렸어요 (영문·숫자·-·_ 8~64자)")
+    if value == DEFAULT_ROOM and PUBLIC:
+        raise SessionError("bad_room", "공개 배포에서는 default 방을 쓸 수 없어요")
+    return value
+
+
+def purge_idle():
+    """아무도 안 붙은 지 ROOM_IDLE_SEC가 지난 방을 지운다 (상담 내용도 같이 사라짐)"""
+    now = time.monotonic()
+    for rid, r in list(rooms.items()):
+        if r.empty() and now - r.seen > ROOM_IDLE_SEC:
+            del rooms[rid]
+
+
+def get_room(rid):
+    """방을 찾거나 새로 만든다. 너무 많으면 busy"""
+    r = rooms.get(rid)
+    if r is None:
+        purge_idle()
+        if len(rooms) >= MAX_ROOMS:
+            raise SessionError("busy", "지금 체험하는 분이 많아요. 잠시 뒤 다시 들어와 주세요", retry=True)
+        r = rooms[rid] = Room(rid)
+    r.seen = time.monotonic()
+    return r
+
+
+async def send_to(r, role, message):
+    """한 방의 한 패널(연결된 탭 전부)에 보내기. 끊긴 연결은 정리"""
     dead = []
-    for ws in list(clients[role]):
+    for ws in list(r.clients[role]):
         try:
             await ws.send_json(message)
         except Exception:
             dead.append(ws)
     for ws in dead:
-        clients[role].discard(ws)
+        r.clients[role].discard(ws)
 
 
-async def send_both(message):
+async def send_both(r, message):
     for role in ROLES:
-        await send_to(role, message)
+        await send_to(r, role, message)
 
 
 def wall_ms(t0):
@@ -175,13 +242,13 @@ async def run(fn, *args, timeout):
     return await asyncio.wait_for(asyncio.to_thread(fn, *args), timeout)
 
 
-async def recognize_and_add(call, ins=None, edit=None, extra=None):
+async def recognize_and_add(r, call, ins=None, edit=None, extra=None):
     """인식 함수 call(prev_word, context_words)을 부르고 결과를 단어 칸에 넣는다.
     word_segment와 실시간 자르기가 같이 쓴다"""
-    session.check_segment(ins, edit)
-    prev = session.prev_word(ins, edit)
-    context = session.context_words(ins, edit)
-    await send_to("customer", {"type": "status", "busy": True, "stage": "recognize"})
+    r.session.check_segment(ins, edit)
+    prev = r.session.prev_word(ins, edit)
+    context = r.session.context_words(ins, edit)
+    await send_to(r, "customer", {"type": "status", "busy": True, "stage": "recognize"})
     t0 = time.perf_counter()
     try:
         result = await run(call, prev, context, timeout=RECOGNIZE_TIMEOUT)
@@ -198,58 +265,56 @@ async def recognize_and_add(call, ins=None, edit=None, extra=None):
         raise SessionError("recognize_failed", f"인식에 실패했어요. 다시 해 주세요 ({type(e).__name__})",
                            retry=True)
     finally:
-        await send_to("customer", {"type": "status", "busy": False, "stage": "recognize"})
-    index = session.add_word(result, ins, edit)
+        await send_to(r, "customer", {"type": "status", "busy": False, "stage": "recognize"})
+    index = r.session.add_word(result, ins, edit)
     log_event("word_result", index=index, prev_word=prev, wall_ms=wall_ms(t0),
               segment_frames=(extra or {}).get("segment", {}).get("frames"), **result_fields(result))
-    await send_to("customer", {"type": "word_result", "index": index, **result, **(extra or {})})
-    rerank_all()
+    await send_to(r, "customer", {"type": "word_result", "index": index, **result, **(extra or {})})
+    rerank_all(r)
 
 
-async def recognize_segments(segments):
+async def recognize_segments(r, segments):
     """실시간 자르기가 끝낸 구간들을 차례로 인식. 첫 구간만 정해 둔 칸(insert/edit)에, 나머지는 맨 뒤에"""
     for seg in segments:
-        ins, edit = stream["ins"], stream["edit"]
-        stream["ins"] = stream["edit"] = None
-        await recognize_and_add(lambda p, c, kp=seg.kp: recognize_keypoints(kp, p, c), ins, edit,
+        ins, edit = r.stream["ins"], r.stream["edit"]
+        r.stream["ins"] = r.stream["edit"] = None
+        await recognize_and_add(r, lambda p, c, kp=seg.kp: recognize_keypoints(kp, p, c), ins, edit,
                                 extra={"segment": {"first": seg.first, "last": seg.last,
                                                    "frames": int(len(seg.kp))}})
 
 
-async def stop_stream(reason):
+async def stop_stream(r, reason):
     """화면이 바뀌면(다 말했어요, 카드, 버튼 답, 넘김 등) 하던 실시간 자르기를 끝낸다.
     손을 들고 있던 단어는 인식하지 않고 버린다 (버튼을 누르는 손을 수어로 잘못 읽지 않게)"""
-    global stream, stopped
-    if stream is None:
+    if r.stream is None:
         return
-    if stream["motion"]:
-        await send_to("customer", {"type": "motion", "in_motion": False})
-    if stream.get("lost"):
-        await send_to("customer", {"type": "no_body", "lost": False})
-    log_event("stream_stop", reason=reason, frames=stream["seg"].n)
-    stream = None
-    stopped = True
-    await send_to("customer", {"type": "stream_stop", "reason": reason})
+    if r.stream["motion"]:
+        await send_to(r, "customer", {"type": "motion", "in_motion": False})
+    if r.stream.get("lost"):
+        await send_to(r, "customer", {"type": "no_body", "lost": False})
+    log_event("stream_stop", reason=reason, frames=r.stream["seg"].n)
+    r.stream = None
+    r.stopped = True
+    await send_to(r, "customer", {"type": "stream_stop", "reason": reason})
 
 
-async def set_motion(value):
+async def set_motion(r, value):
     """손을 들어 단어를 하는 중인지 바뀔 때만 고객 패널에 알린다"""
-    if stream is not None and stream["motion"] != value:
-        stream["motion"] = value
-        await send_to("customer", {"type": "motion", "in_motion": value})
+    if r.stream is not None and r.stream["motion"] != value:
+        r.stream["motion"] = value
+        await send_to(r, "customer", {"type": "motion", "in_motion": value})
 
 
-async def set_lost(value):
+async def set_lost(r, value):
     """몸(두 어깨)이 안 잡히는 중인지 바뀔 때만 고객 패널에 알린다"""
-    if stream is not None and stream["lost"] != value:
-        stream["lost"] = value
+    if r.stream is not None and r.stream["lost"] != value:
+        r.stream["lost"] = value
         log_event("no_body", lost=value)
-        await send_to("customer", {"type": "no_body", "lost": value})
+        await send_to(r, "customer", {"type": "no_body", "lost": value})
 
 
-async def handle(role, msg):
+async def handle(r, role, msg):
     """메시지 하나 처리. 끝나면 state를 두 패널에 보낸다 (stream_frames는 바뀐 게 있을 때만)"""
-    global stream, stopped
     kind = msg.get("type")
     if kind not in ALLOWED["customer"] | ALLOWED["staff"]:
         raise SessionError("unknown_type", f"없는 메시지 종류예요: {kind}")
@@ -262,7 +327,7 @@ async def handle(role, msg):
                 raise SessionError("bad_input", f"word_segment에 {key}가 없어요")
         # 시연 페이지의 테스트 버튼("test")은 항상 가짜 인식으로
         fn = fake_recognize if "test" in msg else recognize
-        await recognize_and_add(lambda p, c: fn(msg, p, c),
+        await recognize_and_add(r, lambda p, c: fn(msg, p, c),
                                 msg.get("insert_index"), msg.get("edit_index"))
 
     elif kind == "stream_start":
@@ -272,19 +337,19 @@ async def handle(role, msg):
             if key not in msg:
                 raise SessionError("bad_input", f"stream_start에 {key}가 없어요")
         ins, edit = msg.get("insert_index"), msg.get("edit_index")
-        session.check_segment(ins, edit)  # 버튼 화면(camera off)이면 여기서 bad_state
+        r.session.check_segment(ins, edit)  # 버튼 화면(camera off)이면 여기서 bad_state
         try:
             seg = handlers.new_segmenter(msg["fps"])
         except ValueError as e:
             raise SessionError("bad_input", str(e))
-        stream = {"seg": seg, "width": msg["width"], "height": msg["height"], "fps": msg["fps"],
+        r.stream = {"seg": seg, "width": msg["width"], "height": msg["height"], "fps": msg["fps"],
                   "ins": ins, "edit": edit, "motion": False, "lost": False}
-        stopped = False
+        r.stopped = False
         log_event("stream_start", fps=msg["fps"], width=msg["width"], height=msg["height"])
 
     elif kind == "stream_frames":
-        if stream is None:
-            if stopped:
+        if r.stream is None:
+            if r.stopped:
                 return  # 서버가 화면이 바뀌어 멈춘 뒤 늦게 도착한 프레임 → 오류 없이 버림
             raise SessionError("bad_state", "stream_start를 먼저 보내 주세요")
         frames = msg.get("frames")
@@ -293,58 +358,58 @@ async def handle(role, msg):
         done = []
         for landmarks in frames:
             try:
-                frame = handlers.frame_to_common(landmarks, stream["width"], stream["height"])
+                frame = handlers.frame_to_common(landmarks, r.stream["width"], r.stream["height"])
             except ValueError as e:
                 raise SessionError("bad_input", str(e))
-            done += stream["seg"].push(frame)
-        await set_motion(stream["seg"].in_motion)
-        await set_lost(stream["seg"].body_lost_frames >= NO_BODY_SEC * stream["fps"])
+            done += r.stream["seg"].push(frame)
+        await set_motion(r, r.stream["seg"].in_motion)
+        await set_lost(r, r.stream["seg"].body_lost_frames >= NO_BODY_SEC * r.stream["fps"])
         if not done:
             return  # 아직 끝난 단어가 없음 (프레임마다 state를 보내지 않음)
-        await recognize_segments(done)
+        await recognize_segments(r, done)
 
     elif kind == "stream_end":
-        if stream is None:
-            if stopped:
+        if r.stream is None:
+            if r.stopped:
                 return  # 서버가 이미 멈춤 (stream_stop을 보냈음)
             raise SessionError("bad_state", "진행 중인 실시간 자르기가 없어요")
-        done = stream["seg"].flush()
-        await set_motion(False)
-        await set_lost(False)
+        done = r.stream["seg"].flush()
+        await set_motion(r, False)
+        await set_lost(r, False)
         try:
-            await recognize_segments(done)
+            await recognize_segments(r, done)
         finally:
-            log_event("stream_end", frames=stream["seg"].n)
-            stream = None
+            log_event("stream_end", frames=r.stream["seg"].n)
+            r.stream = None
 
     elif kind == "word_pick":
-        session.pick(msg.get("index"), msg.get("word"))
-        rerank_all()
+        r.session.pick(msg.get("index"), msg.get("word"))
+        rerank_all(r)
 
     elif kind == "word_edit":
-        session.edit(msg.get("op"), msg.get("index"), msg.get("word"))
-        rerank_all()
+        r.session.edit(msg.get("op"), msg.get("index"), msg.get("word"))
+        rerank_all(r)
 
     elif kind == "done":
-        result = session.done()  # review / retry(알아들은 게 없음) / fallback(그림 버튼으로)
-        await stop_stream("done")
+        result = r.session.done()  # review / retry(알아들은 게 없음) / fallback(그림 버튼으로)
+        await stop_stream(r, "done")
         if result["type"] == "review":
-            await send_to("customer", result)
+            await send_to(r, "customer", result)
         else:
             log_event("attempt_failed", fails=result["fails"], reason=result["reason"],
                       fallback=result["type"] == "fallback")
-            await send_both(result)  # 직원 화면도 고객이 몇 번째 다시 하는지 봄
+            await send_both(r, result)  # 직원 화면도 고객이 몇 번째 다시 하는지 봄
 
     elif kind == "intent":
-        summary = session.pick_intent(msg.get("value"), msg.get("text"))
+        summary = r.session.pick_intent(msg.get("value"), msg.get("text"))
         log_event("intent", round=summary["round"], value=summary["intent"]["value"])
-        await send_to("staff", summary)
-        await send_to("customer", {"type": "sent", "guard": "none"})
+        await send_to(r, "staff", summary)
+        await send_to(r, "customer", {"type": "sent", "guard": "none"})
 
     elif kind == "send":
-        words = session.start_send()
-        await stop_stream("send")
-        await send_both({"type": "status", "busy": True, "stage": "summary"})
+        words = r.session.start_send()
+        await stop_stream(r, "send")
+        await send_both(r, {"type": "status", "busy": True, "stage": "summary"})
         t0 = time.perf_counter()
         classification_task = asyncio.create_task(classify_safely(words))
         try:
@@ -354,13 +419,13 @@ async def handle(role, msg):
             log_event("summary_error", error=type(e).__name__, wall_ms=wall_ms(t0))
         finally:
             classification = await classification_task
-            await send_both({"type": "status", "busy": False, "stage": "summary"})
-        summary = session.finish_send(result)
+            await send_both(r, {"type": "status", "busy": False, "stage": "summary"})
+        summary = r.session.finish_send(result)
         summary["classification"] = classification
         log_event("summary", round=summary["round"], words=summary["words"], guard=summary["guard"],
                   source=summary["source"], gen_ms=summary["gen_ms"], wall_ms=wall_ms(t0))
-        await send_to("staff", summary)
-        await send_to("customer", {"type": "sent", "guard": summary["guard"],
+        await send_to(r, "staff", summary)
+        await send_to(r, "customer", {"type": "sent", "guard": summary["guard"],
                                    "classification": summary["classification"]})
 
     elif kind == "card":
@@ -370,24 +435,24 @@ async def handle(role, msg):
         example = demo_data.examples_for(card, DEMO)  # 가상 고객 데이터 (카드 목록, 받는 분 등)
         if example:
             card = {**card, "example": example}
-        shown = session.send_card(card)
-        await stop_stream("card")  # 화면이 새 카드로 바뀜. 수어로 답하는 카드면 고객 화면이 새로 켬
-        await send_to("customer", shown)
+        shown = r.session.send_card(card)
+        await stop_stream(r, "card")  # 화면이 새 카드로 바뀜. 수어로 답하는 카드면 고객 화면이 새로 켬
+        await send_to(r, "customer", shown)
 
     elif kind == "card_answer":
-        answered = session.answer_card(msg.get("card_id"), msg.get("answer"))
-        await stop_stream("card_answer")
-        await send_to("staff", answered)
+        answered = r.session.answer_card(msg.get("card_id"), msg.get("answer"))
+        await stop_stream(r, "card_answer")
+        await send_to(r, "staff", answered)
 
     elif kind == "handoff":
-        result = session.handoff(role)
-        await stop_stream("handoff")
-        await send_both(result)
+        result = r.session.handoff(role)
+        await stop_stream(r, "handoff")
+        await send_both(r, result)
 
     # 그 밖에 카메라를 꺼야 하는 단계가 되면 멈춤 (보내는 중, 버튼 카드 등)
-    if stream is not None and session.camera_mode() == "off":
-        await stop_stream("off")
-    await send_both(session.snapshot())
+    if r.stream is not None and r.session.camera_mode() == "off":
+        await stop_stream(r, "off")
+    await send_both(r, r.session.snapshot())
 
 
 @app.on_event("startup")
@@ -436,32 +501,51 @@ async def customer_ui():
 
 
 @app.post("/reset")
-async def reset():
-    """시연을 처음부터 다시 (테스트용)"""
-    global session, stream, stopped
-    session = Session()
-    stream = None
-    stopped = False
-    await send_both(session.snapshot())
+async def reset(room: str = Query(None)):
+    """그 상담방을 처음부터 다시 ([처음으로 돌아가기], 테스트). 다른 방은 건드리지 않는다"""
+    try:
+        r = get_room(room_id(room))
+    except SessionError as e:
+        return JSONResponse(e.to_message(), status_code=400)
+    r.reset()
+    await send_both(r, r.session.snapshot())
     return {"ok": True}
 
 
+@app.get("/rooms")
+async def room_count():
+    """지금 열린 상담 수 (내용은 보여 주지 않음). 발표 중 몇 명이 쓰는지 볼 때"""
+    purge_idle()
+    return {"rooms": len(rooms), "active": sum(not r.empty() for r in rooms.values()), "max": MAX_ROOMS}
+
+
 @app.websocket("/ws/{role}")
-async def ws_endpoint(ws: WebSocket, role: str):
-    global stream, stopped
+async def ws_endpoint(ws: WebSocket, role: str, room: str = Query(None)):
     if role not in ROLES:
         await ws.close(code=1008)
         return
     await ws.accept()
-    clients[role].add(ws)
+    try:
+        r = get_room(room_id(room))
+        if len(r.clients[role]) >= MAX_TABS:
+            raise SessionError("busy", "같은 상담 화면이 너무 많이 열려 있어요. 다른 탭을 닫아 주세요")
+    except SessionError as e:
+        await ws.send_json(e.to_message())  # 화면이 안내를 띄울 수 있게 알려 주고 닫음
+        await ws.close(code=1008)
+        return
+    r.clients[role].add(ws)
     if role == "customer":
-        stopped = False  # 새로 접속한 화면에는 늦게 올 프레임이 없다
-    await ws.send_json(session.snapshot())
+        r.stopped = False  # 새로 접속한 화면에는 늦게 올 프레임이 없다
+    await ws.send_json(r.session.snapshot())
     if role == "staff":
         await ws.send_json({"type": "card_list", "cards": load_cards()})
     try:
         while True:
             text = await ws.receive_text()
+            r.seen = time.monotonic()
+            if len(text) > MAX_MSG_CHARS:
+                await ws.send_json(SessionError("too_big", "메시지가 너무 커요").to_message())
+                continue
             try:
                 msg = json.loads(text)
                 if not isinstance(msg, dict):
@@ -470,9 +554,9 @@ async def ws_endpoint(ws: WebSocket, role: str):
                 await ws.send_json(SessionError("bad_json", "JSON 형식이 아니에요").to_message())
                 continue
             try:
-                await handle(role, msg)
-                if msg.get("type") == "stream_start" and stream is not None:
-                    stream["ws"] = ws  # 이 연결이 끊기면 하던 단어(임시 버퍼)를 버리려고 기억해 둔다
+                await handle(r, role, msg)
+                if msg.get("type") == "stream_start" and r.stream is not None:
+                    r.stream["ws"] = ws  # 이 연결이 끊기면 하던 단어(임시 버퍼)를 버리려고 기억해 둔다
             except SessionError as e:
                 log_event("session_error", role=role, type=msg.get("type"), code=e.code, retry=e.retry)
                 await ws.send_json(e.to_message())
@@ -483,10 +567,10 @@ async def ws_endpoint(ws: WebSocket, role: str):
         if "not connected" not in str(e).lower():
             raise
     finally:
-        clients[role].discard(ws)
+        r.clients[role].discard(ws)
+        r.seen = time.monotonic()  # 마지막 탭이 닫힌 때부터 ROOM_IDLE_SEC를 셈 (새로고침하면 그대로 이어짐)
         # 스트림 도중 끊기면 하던 단어만 버린다. 인식된 단어 목록(session)은 그대로라 새로고침해도 남는다.
         # 새 연결이 이미 새 스트림을 시작했다면(다른 ws) 건드리지 않는다.
-        if stream is not None and stream.get("ws") is ws:
-            log_event("stream_dropped", frames=stream["seg"].n)
-            stream = None
-
+        if r.stream is not None and r.stream.get("ws") is ws:
+            log_event("stream_dropped", frames=r.stream["seg"].n)
+            r.stream = None

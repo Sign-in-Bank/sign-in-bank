@@ -7,7 +7,6 @@ from fastapi.testclient import TestClient
 
 from src.server import app as A
 from src.server import event_log
-from src.server.session import Session
 
 START = {"type": "stream_start", "fps": 20, "width": 640, "height": 480}
 CARD = {"id": "T-button", "kind": "decision", "question": "멈출까요?"}
@@ -24,9 +23,7 @@ def frame(raised):
 
 @pytest.fixture
 def client(monkeypatch):
-    monkeypatch.setattr(A, "session", Session())
-    monkeypatch.setattr(A, "stream", None)
-    monkeypatch.setattr(A, "stopped", False)
+    monkeypatch.setattr(A, "rooms", {})  # 테스트마다 빈 상담방에서 시작 (주소에 room이 없으면 default 방)
     monkeypatch.setattr(A, "load_cards", lambda: [CARD])
     monkeypatch.setattr(event_log, "ENABLED", False)
     return TestClient(A.app)
@@ -43,7 +40,7 @@ def until(ws, kind):
 
 
 def test_done_while_hand_is_up_stops_stream_and_drops_the_motion(client):
-    A.session.add_word({"status": "confirmed", "word": "카드", "candidates": []})
+    A.get_room(A.DEFAULT_ROOM).session.add_word({"status": "confirmed", "word": "카드", "candidates": []})
     with client.websocket_connect("/ws/customer") as ws:
         assert ws.receive_json()["camera"] == "on"
         ws.send_json(START)
@@ -54,7 +51,7 @@ def test_done_while_hand_is_up_stops_stream_and_drops_the_motion(client):
         got = until(ws, "state")
         assert {"type": "stream_stop", "reason": "done"} in got
         assert got[-1]["camera"] == "button" and [w["word"] for w in got[-1]["words"]] == ["카드"]
-        assert A.stream is None
+        assert A.get_room(A.DEFAULT_ROOM).stream is None
 
         # 멈춘 뒤 늦게 온 프레임과 stream_end는 오류 없이 버린다
         ws.send_json({"type": "stream_frames", "frames": [frame(True)] * 3})
@@ -65,7 +62,7 @@ def test_done_while_hand_is_up_stops_stream_and_drops_the_motion(client):
 
 
 def test_button_card_stops_stream_and_refuses_new_stream(client):
-    s = A.session
+    s = A.get_room(A.DEFAULT_ROOM).session
     s.add_word({"status": "confirmed", "word": "카드", "candidates": []})
     s.done(); s.start_send(); s.finish_send({"guard": "pass", "sentence": "문장"})
     with client.websocket_connect("/ws/customer") as c, client.websocket_connect("/ws/staff") as st:
