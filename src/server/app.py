@@ -19,7 +19,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from src.llm.classify import CLASSIFY_ERROR, CLASSIFY_TIMEOUT, classify_inquiry
-from src.server import demo_data
+from src.server import demo_data, sign_media
 from src.server.event_log import log_event, result_fields
 from src.server.session import Session, SessionError
 
@@ -395,6 +395,10 @@ async def warmup():
 
 
 app.mount("/card-images", StaticFiles(directory=CARDS_JSON.parent / "images"), name="card-images")
+# 미리 받아 둔 수어 영상 (python -m src.tools.sign_videos --download). 받은 그대로 내보냄 (변경 금지)
+if sign_media.enabled():
+    sign_media.VIDEO_DIR.mkdir(parents=True, exist_ok=True)
+    app.mount("/sign-videos", StaticFiles(directory=sign_media.VIDEO_DIR), name="sign-videos")
 
 
 @app.get("/card-resources")
@@ -409,7 +413,8 @@ async def card_resources():
                 ("https://sldict.korean.go.kr/", "https://wis.seoul.go.kr/")
             ):
                 links.setdefault(row["id"], {})[row["sign"]] = url
-    return {"terms": json.loads((assets / "terms.json").read_text(encoding="utf8")), "links": links}
+    return {"terms": json.loads((assets / "terms.json").read_text(encoding="utf8")), "links": links,
+            "videos": sign_media.video_map(), "video_notice": sign_media.NOTICE if sign_media.enabled() else None}
 
 
 @app.get("/")
