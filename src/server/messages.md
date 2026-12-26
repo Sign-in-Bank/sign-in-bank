@@ -1,5 +1,6 @@
-# 서버 메시지 약속 (초안 v0.10)
+# 서버 메시지 약속 (초안 v0.11)
 
+> v0.11: **수어 영상**(`/card-resources`의 `videos`, `GET /sign-videos/…`). CSV + API로 미리 찾은 것, 받아 둔 영상은 서버가 직접 내보냄
 > v0.10: **고객 문의 자동 분류**(`summary.classification`, `sent.classification`) 문서화, 새 시연 화면 주소 `/ui`
 > v0.9: **연달아 3번 알아듣지 못하면 그림 버튼 화면** (프론트 기획). `done`이 `retry`/`fallback`을 돌려줄 수 있음, `intent`(그림 버튼으로 고른 용건), `state.fails`·`fallback`
 > v0.8: 시연용 가상 고객 데이터(`assets/demo_customer.json`)를 카드에 예시 글(`example`)로 붙임 (S1-3, S1-4 카드 끝자리 / S3-6 받는 분·금액 / S5-5 받을 돈)
@@ -33,7 +34,8 @@ WebSocket 말고 HTTP로 가져오는 것
 | `GET /ui`, `GET /index.html` | 시연 화면 (`static/index.html`, 프론트) |
 | `POST /reset` | 처음부터 (시연·테스트용) |
 | `GET /card-images/{파일}` | 카드 그림 (`cards/images/`) |
-| `GET /card-resources` | 용어 사전(`assets/terms.json`) + 수어 사전 링크(`assets/sign_sources.csv`의 국립국어원·서울시 사전 주소만) |
+| `GET /card-resources` | 용어 사전(`assets/terms.json`) + 수어 사전 링크 + **수어 영상 주소**(`videos`, 아래 "수어 영상") |
+| `GET /sign-videos/{파일}` | 미리 받아 둔 수어 영상 (`data/sign_videos/`, 받은 그대로) |
 
 ## 대화 단계 (`state`)
 
@@ -300,7 +302,7 @@ CARD에서 수어로도 답하는 카드(`"sign": true`)면 → 수어를 하는
 
 - `ok`가 아니면 `key`, `recommend`는 null이고, 직원 화면은 `todo` 글("직원이 확인해 주세요")을 보여 주면 됩니다
 - 추천은 **추천일 뿐**이라 직원은 다른 카드를 보내도 됩니다
-- 코드 위치는 지금 `app.py`의 `classify_inquiry`이고, `src/llm/`으로 옮길 예정 (LLM 담당)
+- 코드 위치: `src/llm/classify.py`의 `classify_inquiry` (LLM 담당)
 
 ### card_list
 
@@ -480,6 +482,40 @@ def get_cards() -> list[dict]:                          # 카드 담당
 
 - `cooc_v2.json`이 없으면 맥락 없이 동작합니다 (후보는 모델 확률 순).
 - 모델 없이 GUI 좌표만 먼저 연결해 볼 때는 `SIB_FAKE_PREDICT=1`로 켜면 실제 좌표를 변환한 뒤 `fake_predict`를 부릅니다.
+
+## 수어 영상 (`/card-resources`의 `videos`)
+
+단어 칩·카드·용어 풀이에 보여 줄 수어 영상 주소입니다. 출처는 **국립국어원 한국수어사전**(CC BY-NC-ND 2.0 KR)입니다.
+
+```json
+{"terms": {"...": "..."}, "links": {"...": "..."},
+ "videos": {
+   "카드": {"카드": {"url": "/sign-videos/MOV000257612_700X466.mp4", "local": true,
+                    "source": "국립국어원 한국수어사전",
+                    "page": "https://sldict.korean.go.kr/front/sign/signContentsView.do?top_category=CTE&origin_no=9962",
+                    "license": "CC BY-NC-ND 2.0 KR"}},
+   "decision_confirmation": {"카드": {"...": "..."}, "정지": {"...": "..."}, "맞다": {"...": "..."}},
+   "사용 정지": {"정지": {"...": "..."}}},
+ "video_notice": "수어 영상 출처: 국립국어원 한국수어사전 (CC BY-NC-ND 2.0 KR, 비영리·변경 금지)"}
+```
+
+- 모양: `videos[id][수어 단어]`. `links`와 같은 열쇠예요
+  - 단어 칩: id와 수어 단어가 같음 → `videos["카드"]["카드"]`
+  - 카드: 카드 id → `videos["decision_confirmation"]["정지"]` (`sign_components`로 나뉜 단어도 각각 있음)
+  - 용어 풀이: 용어 이름 → `videos["사용 정지"]["정지"]`
+- `url`: `local`이 true면 서버가 미리 받아 둔 파일(인터넷이 없어도 재생), false면 국립국어원 원래 주소(인터넷 필요)
+- 영상이 없는 단어는 `videos`에 없습니다 (`picture_only` 같은 그림 풀이 단어 등). 화면은 지금처럼 "영상 없음"이나 그림으로
+- **화면이 지킬 것 (저작권 조건)**
+  - 영상 가까이에 **출처**(`source`)를 보여 주고, `page`(원래 사전 페이지)로 가는 링크를 두기. 화면 아래에 `video_notice`를 한 번 띄워도 됨
+  - 영상을 **바꾸지 않기**: 자르기·글자 넣기·다시 저장 X. 재생·멈춤·반복·속도 조절은 괜찮음
+  - 비영리로만 쓰기
+
+준비 방법 (시연 전, 서버 담당)
+- `python -m src.tools.sign_videos --find`: CSV(`assets/sign_sources.csv`)에 영상이 없는 단어를 API로 찾아 `data/sign_api_found.csv`에 저장. 키는 `.env`의 `SIB_CULTURE_API_KEY`
+- `python -m src.tools.sign_videos --download`: 시연(공통·카드 분실·이체한도·적금) 영상을 `data/sign_videos/`에 받기 (`--all`이면 전부)
+- 서버는 이 두 파일만 읽고, **시연 중에는 API를 부르지 않습니다** (빠르고, 인터넷·키 문제와 상관없음)
+- 문제가 생기면 `SIB_SIGN_VIDEOS=0`으로 서버를 켜면 영상을 하나도 내보내지 않습니다 (`videos`가 빈 `{}`)
+- `data/`와 `*.mp4`는 GitHub에 올라가지 않습니다
 
 ## 가상 고객 데이터 (`assets/demo_customer.json`)
 

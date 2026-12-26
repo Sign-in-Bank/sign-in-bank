@@ -68,6 +68,16 @@ $env:SIB_FAKE_LLM = "1"       # LLM 없이 가짜 문장으로
 
 [다 말했어요] 때 인식된 단어가 없거나 전부 미인식이면 실패 1번. 1·2번째는 `retry`, 3번째는 `fallback`(그림 버튼 화면, 카메라 꺼짐)이고, 고른 용건(`intent`)은 직원에게 갑니다. 단어가 하나라도 인식되면 0으로. 기준은 `SIB_FAIL_LIMIT`(기본 3). 자세한 건 `messages.md`.
 
+## 수어 영상
+
+`GET /card-resources`의 `videos`에 단어·카드·용어별 수어 영상 주소가 들어갑니다 (국립국어원 한국수어사전, CC BY-NC-ND 2.0 KR).
+시연 전에 한 번:
+```powershell
+python -m src.tools.sign_videos --find       # CSV에 없는 단어를 API로 찾기 (.env의 SIB_CULTURE_API_KEY)
+python -m src.tools.sign_videos --download   # 시연 영상 받기 → data/sign_videos/ (GitHub에 안 올라감)
+```
+받아 둔 영상은 서버가 `/sign-videos/…`로 직접 내보내서 인터넷이 없어도 됩니다. 끄려면 `SIB_SIGN_VIDEOS=0`.
+
 ## 카메라 켜고 끄기
 
 버튼을 누르는 손이 수어로 잘못 인식되지 않게, 서버가 `state.camera`로 지금 수어를 받는 화면인지 알려 줍니다.
