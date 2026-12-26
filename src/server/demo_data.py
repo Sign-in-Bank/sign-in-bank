@@ -5,7 +5,7 @@ assets/demo_customer.json 의 값을 카드 단계(step)에 맞춰 "보여 줄 �
 
     S1-3, S1-4  카드 목록 (종류 + 끝자리)
     S3-6        받는 분 이름, 보낼 금액
-    S5-5        지금 깨면 받는 돈
+    S5-5        중도해지하면 받는 돈
 
 카드번호는 끝자리 4개만, 이름은 누가 봐도 예시인 이름만 쓴다 (실제 정보 X).
 파일 위치를 바꾸려면 환경 변수 SIB_DEMO.
@@ -57,7 +57,7 @@ def _savings(data):
     if s.get("early_payout") is None:
         return []
     name = f"{s['text']} · " if s.get("text") else ""
-    return [f"{name}지금 깨면 받는 돈: {won(s['early_payout'])}"]
+    return [f"{name}중도해지하면 받는 돈: {won(s['early_payout'])}"]
 
 
 BY_STEP = {"S1-3": _cards, "S1-4": _cards, "S3-6": _transfer, "S5-5": _savings}
