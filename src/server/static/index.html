@@ -910,7 +910,7 @@ const MOCK = {
     { label: '돈 잘못 보냄',     pic: 'wrongSend', go: 'B5' },
     { label: '앱에서 송금 막힘', pic: 'appBlock',  scenario: 'S3', rec: 'S3-2', go: '06' },
     { label: '환전',             pic: 'exchange',  go: 'B5' },
-    { label: '적금 중도 해지',   pic: 'savings',   scenario: 'S5', rec: '공통-1', go: '06' },
+    { label: '적금 중도해지',   pic: 'savings',   scenario: 'S5', rec: '공통-1', go: '06' },
     { label: '새 통장',          pic: 'newBook',   go: 'B5' },
   ],
   // 02에서 "인식되는" 예시 단어는 이 시나리오의 words를 씀 (실제 시나리오는 아래 규칙이 단어를 보고 정함)
@@ -975,7 +975,7 @@ const MOCK = {
     '1일 이체한도 초과': { signs: ['하루', '한도', '초과'], easy: '앱에서 하루에 보낼 수 있는 금액을 넘긴 것이에요.' },
     '금융거래한도계좌':  { signs: ['통장', '하루', '한도'], easy: '하루에 보내거나 찾을 수 있는 돈에 제한이 있는 통장이에요.' },
     '만기':             { signs: ['만기'],         easy: '적금에 처음 정해 둔 기간이 끝나는 날이에요.' },
-    '중도 해지':        { signs: ['미리', '해지'], easy: '정해 둔 기간이 끝나기 전에 적금을 해지하는 것이에요.' },
+    '중도해지':        { signs: ['미리', '해지'], easy: '정해 둔 기간이 끝나기 전에 적금을 해지하는 것이에요.' },
     '출금 계좌':         { noVideo: true, signs: [], easy: '이번에 보낼 돈이 빠져나갈 내 통장이에요.' },
     '이체한도 변경':     { signs: ['한도', '바꾸다'],       easy: '한 번에 또는 하루에 보낼 수 있는 최대 금액을 바꾸는 것이에요.' },
   },
@@ -1700,13 +1700,13 @@ SCENARIOS.S3 = (() => {
   };
 })();
 
-/* S5 적금 중도 해지: 급하게 돈이 필요한 고객이 중도 해지 전에 받을 돈을 보고, 방법을 고른 뒤 수어 상담사에게 넘어감
+/* S5 적금 중도해지: 급하게 돈이 필요한 고객이 중도해지 전에 받을 돈을 보고, 방법을 고른 뒤 수어 상담사에게 넘어감
    흐름: 질문 → 신분증(07) → S5-3 적금 고르기 → S5-5 받을 돈 보기 → (고객이 방법을 고르면) 직원이 맨 아래 [수어 상담사 연결] → B6
    실제 해지·대출은 사람이 하므로 화면은 고른 값을 넘기는 데까지 */
 SCENARIOS.S5 = (() => {
   const cards = [
     { id: 'S5-3', label: '적금 고르기',      text: '어느 적금인가요?' },
-    { id: 'S5-5', label: '받을 돈 보기',     text: '지금 중도 해지하면 이자를 덜 받을 수 있어요.' },
+    { id: 'S5-5', label: '받을 돈 보기',     text: '지금 중도해지하면 이자를 덜 받을 수 있어요.' },
   ];
   // 고객 적금 (본인 확인 뒤 서버가 보내 줌). 지금 깨면 받는 돈 = 넣은 돈 + 이자
   const savings = [
@@ -1723,7 +1723,7 @@ SCENARIOS.S5 = (() => {
     </section>`;
 
   return {
-    label: '적금 중도 해지',
+    label: '적금 중도해지',
     groupTitle: 'S5 추천 카드',
     // 06: 서버(LLM)가 만들어 보내 주는 값
     llmSentence: '급하게 돈이 필요해요. 적금을 해지하고 싶어요.',
@@ -1778,14 +1778,14 @@ SCENARIOS.S5 = (() => {
         recommend: 'S5-5', sent: ['공통-1', 'S5-3'], extra: savingsBox,
       },
       'S5-5': {
-        head: '대화', icon: 'money', title: cards[1].text, signs: ['이자', '줄다'], term: '중도 해지', dense: true, tight: true,
+        head: '대화', icon: 'money', title: cards[1].text, signs: ['이자', '줄다'], term: '중도해지', dense: true, tight: true,
         body: () => {
           const sv = picked() ?? savings[0];
           return `<div class="entry">
                  <div class="amounts">
                    <p class="amt-row"><span>넣은 돈</span><span>${won(sv.paid)}</span></p>
                    <p class="amt-row"><span>이자</span><span>${won(sv.interest)}</span></p>
-                   <p class="amt-total"><span class="amt-label">중도 해지하면 받는 돈<em class="amt-tag">예상</em></span><span class="amt-big">${won(sv.paid + sv.interest)}</span></p>
+                   <p class="amt-total"><span class="amt-label">중도해지하면 받는 돈<em class="amt-tag">예상</em></span><span class="amt-big">${won(sv.paid + sv.interest)}</span></p>
                  </div>
                  <div class="choices choices--3">
                    ${methods.map(m => `<button class="choice" data-go="S5-5w" data-method="${esc(m)}">${esc(m)}</button>`).join('')}
@@ -2008,7 +2008,7 @@ const SCREENS = {
         ${MOCK.pictureChoices.map(t => `
           <button class="pic-tile" data-go="${SCREENS[t.go] ? t.go : '07'}" data-picked="${esc(t.label)}"${t.scenario ? ` data-scenario="${t.scenario}"` : ''}${t.rec ? ` data-rec="${esc(t.rec)}"` : ''}>
             <span class="pic-slot" aria-hidden="true"><svg viewBox="0 0 64 64">${PIC_ICONS[t.pic] ?? ''}</svg></span>
-            <span class="pic-name">${esc(t.label).replace('중도 해지', '<span class="nowrap">중도 해지</span>')}</span>
+            <span class="pic-name">${esc(t.label)}</span>
           </button>`).join('')}
       </div>
     `,
