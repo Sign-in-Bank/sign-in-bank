@@ -1198,7 +1198,7 @@ function applyServerClassification(cls) {
 function resetConsult() {
   captured = [];
   wordInfo = [];
-  Object.assign(state, { scenario: null, cls: null, failCount: 0, answerFail: 0, hereAnswer: false, idChecked: false, payNow: false, account: null, bank: null, accNo: '', amount: '', fixing: false, confirmed: false, cardPicked: false, stopYes: false, savings: null, method: '', sentCards: [], wordsSent: false, picked: null, chosenCard: 'check', wantsNewCard: true, newCardPick: null });
+  Object.assign(state, { scenario: null, cls: null, failCount: 0, answerFail: 0, hereAnswer: false, hereNo: false, idChecked: false, payNow: false, account: null, bank: null, accNo: '', amount: '', fixing: false, confirmed: false, cardPicked: false, stopYes: false, savings: null, method: '', sentCards: [], wordsSent: false, picked: null, chosenCard: 'check', wantsNewCard: true, newCardPick: null, unsureSent: [] });
 }
 
 /* 08·09 직원 화면에서 보이는 "고객 카드" 박스 */
@@ -1585,6 +1585,7 @@ SCENARIOS.S3 = (() => {
       const parts = [];
       if (state.payNow) parts.push('용건: 지금 보낼래요');
       if (state.hereAnswer) parts.push(`고객 답: ${yes}`);
+      if (state.hereNo) parts.push('고객 답: 아니오 (오늘 여기서 안 보냄)');
       const acc = accounts.find(c => c.id === state.account);
       if (acc) parts.push(`보낼 통장: ${acc.name} (끝자리 ${acc.last})`);
       if (state.bank) parts.push(`받는 은행: ${bankName()}`);
@@ -1607,7 +1608,7 @@ SCENARIOS.S3 = (() => {
         head: '질문', icon: 'money', title: cards[1].text, signs: ['여기', '보내다'], term: '1일 이체한도 초과',
         body: `<div class="choices">
                  <button class="choice choice--primary" data-go="S3-3w" data-here-button>${esc(yes)}</button>
-                 <button class="choice" data-go="01" data-here-no>아니오</button>
+                 <button class="choice" data-go="S3-no" data-here-no>아니오</button>
                </div>`,
         status: '고객 답 기다림', summary: { todo: '여기서 보낼지' }, sent: ['S3-2', 'S3-3'],
       },
@@ -1730,6 +1731,16 @@ SCENARIOS.S3 = (() => {
                </div>`,
         status: '상담 마무리', summary: { withChoice: true, todo: '없음' },
         sent: ['S3-2', 'S3-3', '공통-1', 'S3-5', 'S3-6', 'S3-7'],
+      },
+      // 마무리: "오늘 여기서 보내실래요?"에 [아니오] → 다른 마무리와 같은 감사 화면 (카드 없이 화면에서 바로)
+      'S3-no': {
+        head: '마무리', ending: true, staffBtn: false, icon: 'money', title: '알겠어요.', sub: MOCK.thanks, signs: [], term: '',
+        body: `<div class="choices">
+                 <button class="choice choice--primary" data-go="01">처음으로 돌아가기</button>
+                 <button class="choice" data-go="B5">수어 상담사 연결</button>
+               </div>`,
+        status: '상담 마무리', summary: { withChoice: true, todo: '없음' },
+        sent: ['S3-2', 'S3-3'],
       },
     },
   };
@@ -2447,7 +2458,7 @@ const CARD_ANSWERS = [
   ['10',    '[data-new-card="no"]',            'S1-5', 'b'],
   ['10',    '[data-new-card="other"]',         'S1-5', 'c'],   // 새 값: 다른 카드 새로 발급 (cards.json에 추가 요청)
   ['S3-3',  '[data-here-button]',              'S3-3', 'a'],
-  ['S3-3',  '[data-here-no]',                  'S3-3', 'b'],    // [아니오] → 홈
+  ['S3-3',  '[data-here-no]',                  'S3-3', 'b'],    // [아니오] → 마무리 인사(S3-no)
   ['S3-5c', '[data-go="S3-5w"]',               'S3-5', 'ok'],   // [다 입력했어요]
   ['S3-한도', '[data-go="S3-5c"]',             'S3-한도', 'a'],
   ['S3-한도', '[data-go="B5"]',                'S3-한도', 'b'],
@@ -3116,7 +3127,8 @@ document.addEventListener('click', e => {
   }
   if (e.target.closest('[data-stop-yes]')) state.stopYes = true;                                   // S1: 정지를 요청함
   if (e.target.closest('[data-stop-no]')) { state.stopYes = false; state.cardPicked = false; }   // S1: 다시 고르러 감
-  if (e.target.closest('[data-here-button]')) state.hereAnswer = true;   // S3-3: [예]를 누름
+  if (e.target.closest('[data-here-button]')) state.hereAnswer = true;
+  if (e.target.closest('[data-here-no]')) state.hereNo = true;   // S3-3: [아니오] → 마무리 인사   // S3-3: [예]를 누름
   const newCard = e.target.closest('[data-new-card]');
   if (newCard) {   // 10에서 고른 답: 마무리 화면에 뜨는 S1-6(새 카드 전달) 또는 S1-7(마무리 인사)을 보낸 것으로 기록
     state.newCardPick = newCard.dataset.newCard;
