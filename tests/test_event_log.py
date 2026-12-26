@@ -67,6 +67,8 @@ def test_app_logs_recognition_summary_and_errors(log_dir, monkeypatch):
     result = {"status": "confirmed", "word": "카드", "candidates": [], "context_used": False,
               "model_version": "t", "latency_ms": 5, "top5": [{"word": "카드", "prob": 0.9}]}
     monkeypatch.setattr(A, "recognize", lambda segment, prev, ctx: result)
+    monkeypatch.setattr(A, "classify_inquiry",  # 진짜 Ollama를 부르지 않는다
+                        lambda words: {"status": "ok", "key": "S1", "recommend": "공통-1", "source": "ollama"})
     monkeypatch.setattr(A, "summarize", lambda words: {"guard": "pass", "sentence": "카드예요.",
                                                        "source": "llm", "gen_ms": 7})
     segment = {"type": "word_segment", "frames": [[[0.0, 0.0, 0.0]] * 75], "fps": 20, "width": 640, "height": 480}
