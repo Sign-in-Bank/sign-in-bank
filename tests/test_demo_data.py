@@ -16,7 +16,7 @@ def test_lines_for_each_step():
     assert demo_data.examples_for({"step": "S1-3"}, DATA) == ["체크카드 · 끝자리 1234", "신용카드 · 끝자리 5678"]
     assert demo_data.examples_for({"id": "decision_confirmation", "step": "S1-4"}, DATA)[0] == "체크카드 · 끝자리 1234"
     assert demo_data.examples_for({"step": "S3-6"}, DATA) == ["받는 분: 김하늘", "보낼 금액: 500,000원"]
-    assert demo_data.examples_for({"step": "S5-5"}, DATA) == ["청년 적금 · 지금 깨면 받는 돈: 3,012,000원"]
+    assert demo_data.examples_for({"step": "S5-5"}, DATA) == ["청년 적금 · 중도해지하면 받는 돈: 3,012,000원"]
     assert demo_data.examples_for({"step": "S1-5"}, DATA) == []      # 예시가 없는 카드
 
 
