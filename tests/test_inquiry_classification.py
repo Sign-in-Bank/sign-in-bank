@@ -12,7 +12,7 @@ from src.server.session import Session
 
 @pytest.mark.parametrize('category,key,recommend', [
     ('S1', 'S1', '공통-1'), ('S3', 'S3', 'S3-2'), ('S5', 'S5', '공통-1'),
-    ('transfer', None, '공통-3'), ('mistake', None, '공통-2'),
+    ('transfer', None, '공통-3'), ('mistake', None, 'connect'),
     ('unknown', None, None),
 ])
 def test_model_request_and_categories(monkeypatch, category, key, recommend):

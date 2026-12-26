@@ -9,7 +9,7 @@ CLASSIFICATIONS = {
     "S3": ("S3", "S3-2"),
     "S5": ("S5", "공통-1"),
     "transfer": (None, "공통-3"),
-    "mistake": (None, "공통-2"),
+    "mistake": (None, "connect"),
     "unknown": (None, None),
 }
 
