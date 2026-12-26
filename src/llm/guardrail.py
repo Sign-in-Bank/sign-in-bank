@@ -17,6 +17,8 @@ for _word in RULES["user_words"]:  # 쪼개지면 안 되는 금융 용어
 CONTENT_TAGS = {"NNG", "NNP", "VV", "VA", "XR", "MAG"}
 EXTRA_CONTENT = {tuple(pair) for pair in RULES["extra_content"]}  # 품사 목록 밖에서 더 검사할 것
 NEGATION = {tuple(pair) for pair in RULES["negation"]}
+ACTIONS = set(RULES["actions"])
+PAST_CUES = set(RULES["past_cues"])
 
 
 def tokens(text):
@@ -52,6 +54,15 @@ def can_index(toks):
         if j < len(toks) and toks[j][0] in ("있", "없"):
             return j
     return None
+
+
+def all_can(toks):
+    """모든 '~ㄹ 수 있다/없다'의 있·없 위치."""
+    found, rest, base = set(), toks, 0
+    while (i := can_index(rest)) is not None:
+        found.add(base + i)
+        base, rest = base + i + 1, rest[i + 1:]
+    return found
 
 
 def says_must(toks):
@@ -99,7 +110,7 @@ def meaning_errors(words, toks, sentence):
         found.append("바라는 말이 겹치거나 방향이 뒤바뀜")
     if says_must(toks) and is_question(sentence) and not {"필요", "방법"} & set(words):
         found.append("해야 하는지 묻는 말로 바뀜")
-    if asks_favor(toks) and not {"원하다", "부탁", "방법"} & set(words):
+    if asks_favor(toks) and not {"원하다", "부탁", "방법", "신청", "반환", *ACTIONS} & set(words):
         found.append("해 달라는 말을 지어냄")
     if "바꾸다" in words and re.search(r"(일본|미국|대만|홍콩|중국)(에서|으로|에)\s*돈", sentence):
         found.append("나라 돈이 아니라 장소가 됨")
@@ -118,6 +129,19 @@ def meaning_errors(words, toks, sentence):
     return found
 
 
+def made_past(words, toks, sentence):
+    """창구에서 하려는 일을 '해지했어요'처럼 이미 한 일로 말했는지."""
+    if is_question(sentence) or set(words) & PAST_CUES:
+        return False
+    end = max((i for i, t in enumerate(toks) if t[1] == "EF"), default=0)
+    if end < 2 or toks[end - 1] not in (("었", "EP"), ("았", "EP")):
+        return False
+    stem = toks[end - 2]
+    if stem[0] in ("하", "되") and end >= 3:  # 조회 + 하 + 었
+        stem = toks[end - 3]
+    return stem[0] in ACTIONS
+
+
 def question_matches(words, toks, sentence, request):
     """물어야 할 입력이면 질문인지, 아니면 진술인지. 둘 다 자연스러운 경우는 통과."""
     asks = any(w in RULES["question_inputs"] for w in words)
@@ -126,9 +150,11 @@ def question_matches(words, toks, sentence, request):
         return True
     if "왜" in words and forms & {"모르", "궁금하"}:  # "왜 그런지 모르겠어요"
         return True
+    if "혹시" in words and "필요" not in words:  # "혹시 ~해요?"와 진술 둘 다 자연스러움
+        return True
     if asks or ("가능" in words and "아니다" not in words):
         return is_question(sentence)
-    how = "방법" in words and (forms & {"뭐", "무엇", "어떻"} or can_index(toks) is not None)
+    how = {"방법", "방식"} & set(words) and (forms & {"뭐", "무엇", "어떻"} or can_index(toks) is not None)
     if how or request:  # "방법이 뭐예요?", "만들 수 있나요?"(원하다)
         return True
     return not (is_question(sentence) or "?" in sentence)  # 중간에 물어도 질문
@@ -141,8 +167,8 @@ def check(words, sentence):
     wants = "원하다" in words or "부탁" in words
     asks = any(w in RULES["question_inputs"] for w in words)
     # '수 있다'의 있은 가능·요청·질문 입력에서만 지어낸 말로 보지 않는다
-    drop = can if wants or asks or "가능" in words else None
-    in_sentence = content_words([t for i, t in enumerate(toks) if i != drop])
+    drop = (all_can(toks) if "알다" in words else {can}) if wants or asks or "가능" in words else set()
+    in_sentence = content_words([t for i, t in enumerate(toks) if i not in drop])
     offer = any(form == "드리" and tag == "VX" for form, tag in toks)  # "바꿔드릴 수 있나요"는 직원이 할 말
     request = wants and not offer and can is not None and is_question(sentence)
     implied = set()  # 다른 말로 뜻이 들어간 입력 단어
@@ -165,7 +191,22 @@ def check(words, sentence):
     how = "방법" in words and "어떻" in in_sentence  # "어떻게 해지해요?"
     if how:
         implied.add("방법")
-    allowed = set(RULES["allow"]) | ({"어떻"} if how else set())
+    changed = "바꾸다" in words and "바뀌" in in_sentence and set(words) & {"이름", "전화번호", "번호", "주소"}
+    if changed:
+        implied.add("바꾸다")
+    method = "방식" in words and "어떻" in in_sentence  # "어떻게 신청해요?"
+    if method:
+        implied.add("방식")
+    past_end = any(a[1] == "EP" and a[0] in ("었", "았") and b[1] == "EF" for a, b in zip(toks, toks[1:]))
+    if "완료" in words and past_end:  # "반환했어요"
+        implied.add("완료")
+    if "이해" in words and "이해" in in_sentence and has_negation(toks):  # "이해가 안 돼요"
+        implied.add("어렵다")
+    if "여행" in words and "여행" in in_sentence:  # "여행 계획"
+        implied.add("가다")
+    if "신청" in words and asks_favor(toks):  # "바꿔 주세요"
+        implied.add("신청")
+    allowed = set(RULES["allow"]) | ({"어떻"} if how or method else set()) | ({"바뀌"} if changed else set())
     # "알다 + 없다"는 "모르겠어요"가 맞는 말이다
     unknown = ("알다" in words and "모르" in in_sentence and not has_negation(toks)
                and any(w in RULES["negation_inputs"] for w in words))
@@ -190,7 +231,8 @@ def check(words, sentence):
             missing.append(word)
     negation_forms = {form for form, _ in NEGATION}
     extra = sorted(in_sentence - allowed - negation_forms)
-    negation_ok = unknown or any(w in RULES["negation_inputs"] for w in words) == has_negation(toks)
+    hard = "이해" in words and "어렵다" in words and has_negation(toks)
+    negation_ok = hard or unknown or any(w in RULES["negation_inputs"] for w in words) == has_negation(toks)
     question_ok = question_matches(words, toks, sentence, request) or (when and is_question(sentence))
     reasons = []
     if not sentence.strip():
@@ -206,6 +248,8 @@ def check(words, sentence):
     if not question_ok:
         reasons.append("질문 여부가 입력과 다름")
     reasons += meaning_errors(words, toks, sentence)
+    if made_past(words, toks, sentence):
+        reasons.append("하려는 일을 이미 한 일로 말함. '~해 주세요'처럼 부탁하는 말로")
     return {"passed": not reasons, "missing": missing, "extra": extra,
             "negation_ok": negation_ok, "question_ok": question_ok,
             "reason": " / ".join(reasons)}
