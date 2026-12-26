@@ -283,7 +283,8 @@
     · <code>fallback</code>(3번째): 그림 버튼 화면(A6)으로 전환. 고객이 그림을 고르면 <code>intent</code>를 보내요<br>
     · 단어가 하나라도 인식된 채로 [다 말했어요]를 누르면 0으로 돌아가요. 일부 단어 오류·문장 생성 실패는 세지 않아요. 기준 횟수는 서버 설정값(기본 3)<br>
     · 예전 이름 <code>recognition_fail_count</code>, <code>handoff_required</code>, <code>handoff_reason</code>은 쓰지 않아요<br>
-    <span class="who">남은 것: 화면의 그림 버튼 이름을 <code>intent</code>의 <code>value</code>로 정하기. 환전·새 통장·돈 잘못 보냄은 화면이 바로 수어 상담사 연결로 가는데, 이때 <code>intent</code>도 먼저 보낼지.</span></td></tr>
+    · <b>정함(팀, 2026-12-26)</b>: 환전·새 통장·돈 잘못 보냄(시연 범위 밖)은 수어 상담사 연결 팝업에서 [연결할게요]를 누를 때 <code>intent</code> → <code>handoff</code> 순서로 보내요. 직원 화면에 고객이 원한 용건이 남아요. 팝업을 닫으면 보내지 않아요<br>
+    <span class="who">남은 것: 그림 버튼 이름을 <code>intent</code>의 <code>value</code>로 그대로 쓰는 중 ("카드 잃어버림" 등). 직원에게 보일 문장(<code>text</code>)을 따로 넣을지.</span></td></tr>
 </table>
 
 <h2>6. 이전에 제안했던 신호 중 없애는 것</h2>
