@@ -41,7 +41,8 @@
 <body>
 <main>
 
-<h1>화면 ↔ 서버 연결 정리 (messages.md v0.9 기준)</h1>
+<h1>화면 ↔ 서버 연결 정리 (messages.md v0.10 기준)</h1>
+<p class="who">v0.10에서 바뀐 것: 서버가 [직원에게 보내기] 때 고객 단어로 용건을 자동 분류해서 <code>summary.classification</code>, <code>sent.classification</code>으로 보내 줘요(Ollama <code>qwen2.5:3b</code>). 시연 화면 주소 <code>http://localhost:8000/ui</code>가 생겼어요.</p>
 <p class="lead">서버 팀의 <code>messages.md</code>를 읽고, 지금 만든 화면(index.html)을 거기에 맞추기 위해 정리한 문서예요.
 <b>화면 쪽에서 새로 해야 할 일</b>, <b>화면별로 어떤 메시지를 주고받는지</b>, <b>설계가 서로 어긋나서 같이 정해야 할 것</b>을 담았어요.</p>
 
@@ -199,7 +200,8 @@
 <table>
   <tr><th>화면</th><th>메시지</th><th>화면이 하는 일</th></tr>
   <tr><td>연결할 때</td><td>◀ <code>card_list</code>, ◀ <code>state</code></td><td><code>card_list</code>로 카드 <b>전체(32장)</b>가 한 번에 와요. 카드마다 적힌 <code>scenario</code>(공통, 카드 분실, 이체한도 초과, 적금 해지 …)로 화면이 묶어서 보여 줘요.</td></tr>
-  <tr><td>고객이 보냄</td><td>◀ <code>summary</code></td><td>"고객이 말한 것"에 원래 단어(<code>words</code>)와 문장(<code>guard</code>가 <code>pass</code>일 때만)을 보여 줘요. 문장이 없으면 <b>문장 생성 실패(B2)</b>처럼 원래 단어만 보여요. 그림 버튼으로 고른 경우에는 단어 없이 <code>intent.text</code>(고른 용건)가 와요.</td></tr>
+  <tr><td>고객이 보냄</td><td>◀ <code>summary</code></td><td>"고객이 말한 것"에 원래 단어(<code>words</code>)와 문장(<code>guard</code>가 <code>pass</code>일 때만)을 보여 줘요. 문장이 없으면 <b>문장 생성 실패(B2)</b>처럼 원래 단어만 보여요. 그림 버튼으로 고른 경우에는 단어 없이 <code>intent.text</code>(고른 용건)가 와요.<br>
+    <b>v0.10</b>: <code>classification</code>(<code>key</code> 시나리오, <code>recommend</code> 추천 카드, <code>status</code>)도 와요. 화면은 <code>status: ok</code>면 그 시나리오·추천 카드를 쓰고, <b>ok가 아니면(error·incomplete) 예전처럼 화면이 단어를 보고 정해요</b> — Ollama가 없거나 알 수 없는 칸이 있어도 시나리오 카드가 사라지지 않게.</td></tr>
   <tr><td>시나리오 고르기</td><td>없음 (v0.7에서 빠짐)</td><td>서버에 알리지 않아요. 어느 시나리오 카드를 보여 줄지는 화면이 정해요(5번의 1).</td></tr>
   <tr><td>수어를 알아듣지 못함</td><td>◀ <code>retry</code> / ◀ <code>fallback</code></td><td>직원 화면에도 같이 와요. <code>fallback</code>이면 "고객이 그림으로 고르는 중"으로 바꿔요.</td></tr>
   <tr><td>응답 카드 누르기</td><td>▶ <code>card</code>(<code>card_id</code>)</td><td>서버가 카드 글에 가상 정보(<code>example</code>)를 붙여서 고객에게 보내요. 카드는 아무 순서로나 보낼 수 있고, 첫 문장을 받은 뒤(<code>SENT</code>)부터 보낼 수 있어요.</td></tr>
@@ -238,7 +240,8 @@
   <li>새 카드가 수어로 답하는 카드면 <code>camera</code>가 다시 <code>on</code>이 되니 <code>stream_start</code>를 새로 보내요.</li>
   <li>멈춘 뒤에 늦게 도착한 프레임은 서버가 오류 없이 버려요.</li>
 </ul>
-<h3>4-4. 지금 화면(index.html)이 하는 방식 — 주소에 <code>?server=주소</code>를 붙였을 때만</h3>
+<h3>4-4. 지금 화면(index.html)이 하는 방식 — 서버 모드일 때만</h3>
+<p class="who">서버 모드: 서버 주소 <code>http://localhost:8000/ui</code>(또는 <code>/index.html</code>)로 열거나, 파일로 열고 주소 뒤에 <code>?server=localhost:8000</code>을 붙였을 때. <code>?server=off</code>를 붙이면 서버 주소로 열어도 예시 동작으로만 움직여요.</p>
 <ul>
   <li>카메라를 쓰는 화면: <b>첫 마디(02)</b>, <b>입력 끝(03)</b>, <b>단어 더 넣기 팝업(A5)</b>. 02·03은 <code>camera</code>가 <code>on</code>일 때만, A5는 고객이 직접 연 것이라 <code>button</code>이어도 켜요. 다른 화면으로 가면 <code>stream_end</code>를 보내고 카메라를 꺼요.</li>
   <li>MediaPipe는 인터넷(jsdelivr, Google 저장소)에서 불러와요. 다른 모델 파일을 쓰려면 주소에 <code>?model=파일주소</code>.</li>
@@ -256,7 +259,7 @@
 <p>화면(와이어프레임·지금까지 사용자 결정)과 messages.md가 서로 다른 곳이에요. <b>누가 맞춰야 하는지</b>를 같이 적었어요.</p>
 <table>
   <tr><th>#</th><th>주제</th><th>화면 설계 (지금)</th><th>messages.md</th><th>정할 것</th></tr>
-  <tr><td>1</td><td>시나리오 고르기</td><td>단어를 보고 정해서 06에 미리 추천 카드가 떠 있음</td><td><code>scenario</code> 메시지가 없어짐. 카드 전체를 주고 화면이 묶음. 첫 단어로 추천할지는 "아직 정할 것"에 있음</td><td>서버가 시나리오를 추천해 줄지, 지금처럼 화면이 단어를 보고 정할지</td></tr>
+  <tr><td>1</td><td>시나리오 고르기</td><td>단어를 보고 정해서 06에 미리 추천 카드가 떠 있음</td><td><code>scenario</code> 메시지가 없어짐. 카드 전체를 주고 화면이 묶음. 첫 단어로 추천할지는 "아직 정할 것"에 있음</td><td><b>정함(v0.10)</b>: 서버가 LLM으로 자동 분류(<code>classification</code>)해서 시나리오와 추천 카드를 줘요. 분류가 안 되면 화면이 단어를 보고 정해요(3번 "고객이 보냄")</td></tr>
   <tr><td>2</td><td>카드 글·그림·수어·용어</td><td>시나리오마다 화면 코드에 글을 적어 둠</td><td><code>cards.json</code>에 32장이 있고(#58) <code>card</code> 메시지로 옴</td><td>화면을 그 메시지대로 그리게 바꿈 (화면 작업). 글이 서로 다른 카드는 어느 쪽으로 할지 (예: S5-3, S5-5, 공통-2)</td></tr>
   <tr><td>3</td><td>카드 번호</td><td><code>공통-1</code>~<code>공통-3</code>, <code>S1-4</code></td><td><code>공통-0</code>~<code>공통-3</code>으로 같아짐. 단, S1-4의 id는 <code>decision_confirmation</code>. S1-7(마무리 인사)은 서버에 없음</td><td>화면에서 S1-4를 보낼 때 id를 <code>decision_confirmation</code>으로 바꿈 (화면 작업). S1-7 카드를 서버에 추가할지</td></tr>
   <tr><td>4</td><td>수어로도 답하기</td><td>예/아니요는 <b>버튼만</b> (사용자 결정)</td><td>지금 카드에는 <code>sign: true</code>가 없어서 버튼만 됨. 다만 "아직 정할 것"에 S1-5, S3-3에 넣기가 적혀 있음</td><td>S1-5, S3-3에 <code>sign: true</code>를 <b>넣지 않기로</b> 확정하기</td></tr>
