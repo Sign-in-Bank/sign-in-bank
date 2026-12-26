@@ -13,7 +13,7 @@ def test_catalog_and_all_answers():
     cards = load_cards()
     assert {c["kind"] for c in cards} == {"decision", "meaning", "response"}
     assert len(cards) == 32
-    assert len({w for card in cards for w in card["signs"]}) == 37
+    assert len({w for card in cards for w in card["signs"]}) == 39
     by_step = {card["step"]: card for card in cards}
     assert by_step["S1-4"]["id"] == "decision_confirmation"
     assert by_step["S2-5"]["scenario"] == "착오송금"
@@ -70,12 +70,13 @@ def test_plan_sequences_and_display_vocabulary():
         for links in [c.get("option_terms", {}), *c.get("terms_by_previous_answer", {}).values()]:
             for names in links.values():
                 linked.update(names)
-    assert linked == terms
+    # 앱 한도 안내 선택지는 제거했지만 용어 사전 항목은 보존한다.
+    assert linked == terms - {"이체한도 변경"}
 
 
 def test_saving_terms_follow_previous_answer():
     cards = {c["step"]: c for c in load_cards()}
-    for option, expected in [("a", ["일부해지"]), ("b", ["적금담보대출"]), ("c", [])]:
+    for option, expected in [("a", ["일부해지"]), ("b", ["적금담보대출"]), ("d", [])]:
         session = Session()
         session.state = State.SENT
         session.history.append({"cards": []})

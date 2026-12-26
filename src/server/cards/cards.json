@@ -28,7 +28,7 @@
     "step": "공통-1",
     "kind": "response",
     "scenario": "공통",
-    "text": "신분증을 보여 주세요.",
+    "text": "신분증을 직원에게 보여 주세요. 누를 것은 없어요.",
     "image": "images/common-1.svg",
     "image_hint": "신분증",
     "signs": [
@@ -56,9 +56,9 @@
     "step": "공통-2",
     "kind": "response",
     "scenario": "공통",
-    "text": "담당 직원에게 연결할게요. 수어 통역이 필요하면 화면에서 요청할 수 있어요.",
+    "text": "수어 상담사에게 연결할게요.",
     "image": "images/common-2.svg",
-    "image_hint": "직원 연결",
+    "image_hint": "수어 상담사 연결",
     "signs": [
       "직원",
       "연결"
@@ -71,7 +71,7 @@
       },
       {
         "value": "b",
-        "text": "수어 통역 요청"
+        "text": "수어 상담사 연결"
       }
     ]
   },
@@ -104,29 +104,6 @@
     ],
     "review_required": [
       "보내다"
-    ]
-  },
-  {
-    "id": "transaction_final_confirmation",
-    "step": "공통-최종확인",
-    "kind": "decision",
-    "scenario": "공통",
-    "question": "직원이 안내한 처리 내용과 금액을 확인하셨나요? 이대로 진행할까요?",
-    "image": "images/transaction-final.svg",
-    "image_hint": "처리 내용과 금액을 확인하는 체크 표시",
-    "signs": [
-      "맞다"
-    ],
-    "terms": [],
-    "options": [
-      {
-        "value": "yes",
-        "text": "네"
-      },
-      {
-        "value": "no",
-        "text": "아니요"
-      }
     ]
   },
   {
@@ -201,11 +178,11 @@
     "options": [
       {
         "value": "a",
-        "text": "새 카드도 필요해요"
+        "text": "예"
       },
       {
         "value": "b",
-        "text": "멈추기만 할래요"
+        "text": "아니오"
       }
     ],
     "show_after": "직원이 카드 사용 정지 완료"
@@ -236,6 +213,22 @@
         "text": "다시 설명해 주세요"
       }
     ]
+  },
+  {
+    "id": "S1-7",
+    "step": "S1-7",
+    "kind": "response",
+    "scenario": "카드 분실",
+    "text": "이용해 주셔서 감사합니다.",
+    "image": "images/S1-7.svg",
+    "image_hint": "감사 인사를 담은 말풍선",
+    "signs": ["감사"],
+    "terms": [],
+    "options": [
+      { "value": "ok", "text": "알겠어요" },
+      { "value": "more", "text": "더 물어볼래요" }
+    ],
+    "show_after": "S1-5에서 새 카드가 필요하지 않다고 답한 뒤"
   },
   {
     "id": "S2-3",
@@ -395,18 +388,13 @@
     "options": [
       {
         "value": "a",
-        "text": "오늘 여기서 보낼래요"
+        "text": "예"
       },
       {
         "value": "b",
-        "text": "앱 한도 안내"
+        "text": "아니오"
       }
     ],
-    "option_terms": {
-      "b": [
-        "이체한도 변경"
-      ]
-    },
     "review_required": [
       "보내다"
     ]
@@ -437,6 +425,34 @@
         "text": "다시 설명해 주세요"
       }
     ]
+  },
+  {
+    "id": "S3-한도",
+    "step": "S3-한도",
+    "kind": "response",
+    "scenario": "이체한도 초과",
+    "text": "이 통장은 여기서 하루에 300만원까지 보낼 수 있어요.",
+    "image": "images/S3-3.svg",
+    "image_hint": "하루 한도와 은행 창구",
+    "signs": [
+      "통장",
+      "하루",
+      "한도"
+    ],
+    "terms": [
+      "금융거래한도계좌"
+    ],
+    "options": [
+      {
+        "value": "a",
+        "text": "300만원 이하로 보낼래요"
+      },
+      {
+        "value": "b",
+        "text": "수어 상담사 연결"
+      }
+    ],
+    "show_after": "한도제한계좌에서 입력한 이체 금액이 시연 창구 한도 300만원을 넘을 때"
   },
   {
     "id": "S3-6",
@@ -674,37 +690,11 @@
     ]
   },
   {
-    "id": "S5-4",
-    "step": "S5-4",
-    "kind": "decision",
-    "scenario": "적금 해지",
-    "question": "지금 깨면 받는 돈을 먼저 알아볼까요?",
-    "image": "images/S5-4.svg",
-    "image_hint": "적금에서 받을 돈으로 향하는 화살표",
-    "signs": [
-      "해지",
-      "받다"
-    ],
-    "terms": [
-      "중도해지"
-    ],
-    "options": [
-      {
-        "value": "yes",
-        "text": "네, 받을 돈을 볼래요"
-      },
-      {
-        "value": "no",
-        "text": "아니요, 다른 방법을 볼래요"
-      }
-    ]
-  },
-  {
     "id": "S5-5",
     "step": "S5-5",
     "kind": "response",
     "scenario": "적금 해지",
-    "text": "지금 깨면 이자가 줄 수 있어요. 받을 돈을 보여 드릴게요.",
+    "text": "지금 깨면 이자를 덜 받을 수 있어요.",
     "image": "images/S5-5.svg",
     "image_hint": "예상 수령액과 일부 인출 및 담보대출 그림",
     "signs": [
@@ -713,20 +703,21 @@
     ],
     "terms": [
       "만기",
+      "중도해지",
       "중도해지 이율"
     ],
     "options": [
       {
+        "value": "d",
+        "text": "적금 전부 찾기"
+      },
+      {
         "value": "a",
-        "text": "일부만 찾기"
+        "text": "적금 일부만 찾기"
       },
       {
         "value": "b",
-        "text": "적금을 두고 빌리기"
-      },
-      {
-        "value": "c",
-        "text": "직원 연결"
+        "text": "적금은 그대로 두고 돈 빌리기"
       }
     ],
     "picture_only": [
@@ -738,9 +729,9 @@
     "step": "S5-6",
     "kind": "response",
     "scenario": "적금 해지",
-    "text": "적금을 깨거나 방법을 비교하고 싶으시면 담당 직원에게 연결할게요.",
+    "text": "적금을 깨거나 방법을 비교하고 싶으시면 수어 상담사에게 연결할게요.",
     "image": "images/S5-6.svg",
-    "image_hint": "선택한 방법에서 직원에게 향하는 화살표",
+    "image_hint": "선택한 방법에서 수어 상담사에게 향하는 화살표",
     "signs": [
       "직원",
       "연결"
@@ -749,7 +740,7 @@
     "options": [
       {
         "value": "a",
-        "text": "직원 연결"
+        "text": "수어 상담사 연결"
       },
       {
         "value": "b",

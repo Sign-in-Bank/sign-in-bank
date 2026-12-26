@@ -1262,7 +1262,7 @@ SCENARIOS.S1 = (() => {
     { id: 'S1-4', label: '카드 정지 제안', text: '이 카드를 못 쓰게 멈춰 드릴까요?' },
     { id: 'S1-5', label: '새 카드 확인',   text: '카드를 멈췄어요. 새 카드도 필요하세요?' },
     { id: 'S1-6', label: '새 카드 전달',   text: '새 카드를 원하신다고 직원에게 전달했어요.' },
-    { id: 'S1-7', label: '마무리 인사',    text: '카드를 멈췄어요. 이용해 주셔서 감사합니다.' },  // 새 카드가 필요 없을 때
+    { id: 'S1-7', label: '마무리 인사',    text: '이용해 주셔서 감사합니다.' },  // 새 카드가 필요 없을 때
   ];
   // 08: 고객이 가진 카드(본인 확인 뒤 서버가 보내 줌)
   const myCards = [
@@ -1275,7 +1275,7 @@ SCENARIOS.S1 = (() => {
     yes: '네, 이 카드를 멈춰 주세요', no: '아니요, 다시 고를게요',
     todo: '정지 요청 여부 · 새 카드도 만들지',
   };
-  const newCard = { signs: ['새롭다', '카드', '필요'], term: '재발급', yes: '예', no: '아니요', todo: '새 카드도 만들지' };
+  const newCard = { signs: ['새롭다', '카드', '필요'], term: '재발급', yes: '예', no: '아니오', todo: '새 카드도 만들지' };
   const end = { signs: ['카드', '직원', '전달'], term: '재발급', done: '알겠어요', more: '더 물어볼래요', todo: '없음' };
 
   return {
@@ -1304,7 +1304,7 @@ SCENARIOS.S1 = (() => {
     // 직원 화면 "버튼·키패드 값" 줄
     choiceText: ({ stopped, newCard: asked }) => {
       const mine = myCards.find(c => c.id === state.chosenCard);
-      return `고른 카드: ${mine.name} (끝자리 ${mine.last})${stopped ? ' · 정지 요청: 네' : ''}${asked ? ` · 새 카드: ${state.wantsNewCard ? '예' : '아니요'}` : ''}`;
+      return `고른 카드: ${mine.name} (끝자리 ${mine.last})${stopped ? ' · 정지 요청: 네' : ''}${asked ? ` · 새 카드: ${state.wantsNewCard ? '예' : '아니오'}` : ''}`;
     },
     // 직원이 카드를 눌렀을 때 고객 답을 미리 정해야 하는 경우
     onCard: (screen, id) => { if (id === 'S1-6' || id === 'S1-7') state.wantsNewCard = id === 'S1-6'; },
@@ -1415,7 +1415,7 @@ SCENARIOS.S3 = (() => {
     signs: ['휴대폰', '보여주다'],
     todo: '앱에 뜬 안내를 직원에게 보여 주세요. 누를 것은 없어요.',
   };
-  const yes = '네, 지금 보낼래요';
+  const yes = '예';
   const bankName = () => banks.find(b => b.id === state.bank)?.name ?? '';
   // 금액 입력 뒤 직원이 보낼 카드: 한도제한계좌이면서 창구 한도를 넘으면 한도 안내, 그 밖에는 이체 정보 확인
   const afterInput = () => {
@@ -1477,7 +1477,7 @@ SCENARIOS.S3 = (() => {
         head: '첫 마디', icon: 'money', title: cards[1].text, signs: ['여기', '보내다'], term: '1일 이체한도 초과',
         body: `<div class="choices">
                  <button class="choice choice--primary" data-go="S3-3w" data-here-button>${esc(yes)}</button>
-                 <button class="choice" data-go="A7" data-term="이체한도 변경">앱 한도 안내</button>
+                 <button class="choice" data-go="01" data-here-no>아니오</button>
                </div>`,
         status: '고객 답 기다림', summary: { todo: '여기서 보낼지' }, sent: ['S3-2', 'S3-3'],
       },
@@ -1611,7 +1611,7 @@ SCENARIOS.S3 = (() => {
 SCENARIOS.S5 = (() => {
   const cards = [
     { id: 'S5-3', label: '적금 고르기',      text: '어느 적금인가요?' },
-    { id: 'S5-5', label: '받을 돈 보기',     text: '지금 깨면 이자를 덜 받을 수 있어요.\n받을 돈을 보여 드릴게요.' },   // \n = 고객 화면에서 줄바꿈
+    { id: 'S5-5', label: '받을 돈 보기',     text: '지금 깨면 이자를 덜 받을 수 있어요.' },
     { id: 'S5-6', label: '상담사에게 넘기기', text: '적금을 깨거나 방법을 비교하고 싶으시면 수어 상담사에게 연결할게요.' },
   ];
   // 고객 적금 (본인 확인 뒤 서버가 보내 줌). 지금 깨면 받는 돈 = 넣은 돈 + 이자
@@ -1619,7 +1619,7 @@ SCENARIOS.S5 = (() => {
     { id: 'free',   name: '자유 적금', last: '2468', paid: 3000000, interest: 15000, maturity: '2027년 6월 30일' },
     { id: 'travel', name: '여행 적금', last: '1357', paid: 1200000, interest: 4000,  maturity: '2027년 3월 31일' },
   ];
-  const methods = ['적금을 깰래요', '일부만 찾기', '적금을 두고 빌리기'];   // 화면 3 버튼 (어느 쪽이 더 좋다는 말은 넣지 않음)
+  const methods = ['적금 전부 찾기', '적금 일부만 찾기', '적금은 그대로 두고 돈 빌리기'];   // 화면 3 버튼 (어느 쪽이 더 좋다는 말은 넣지 않음)
   const won = n => `${n.toLocaleString('en-US')}원`;
   const picked = () => savings.find(c => c.id === state.savings);
   const savingsBox = () => `
@@ -2281,7 +2281,7 @@ function applyDoneResult(res) {
 
 /* 고객 카드 버튼 → 서버 card_answer. [화면, 버튼 고르는 조건, 서버 카드 id, 답 값(cards.json options의 value)]
    서버가 지금 그 카드의 답을 기다릴 때만 보냄(state.pending_card). 고르기·입력 화면의 값 자체는 보내지 않고 "알겠어요(ok)"만 보냄
-   서버에 짝이 없는 버튼: S5-5 [적금을 깰래요], S3 창구 한도 안내, S1 마무리 인사 → 보내지 않음 (팀 결정 대기) */
+   S3 창구 한도 안내의 금액 수정 및 상담사 연결 선택도 서버에 보냄. */
 const hasText = t => b => b.textContent.includes(t);
 const CARD_ANSWERS = [
   ['08',    '[data-my-card]',                  'S1-3', 'ok'],
@@ -2289,16 +2289,21 @@ const CARD_ANSWERS = [
   ['09',    '[data-stop-no]',                  'decision_confirmation', 'no'],
   ['10',    '[data-new-card="yes"]',           'S1-5', 'a'],
   ['10',    '[data-new-card="no"]',            'S1-5', 'b'],
-  ['11',    '[data-go="01"], [data-go="02"]',  'S1-6', 'ok'],   // [알겠어요] / [더 물어볼래요]
+  ['11',    b => state.wantsNewCard && b.matches('[data-go="01"], [data-go="02"]'), 'S1-6', 'ok'],
+  ['11',    b => !state.wantsNewCard && b.matches('[data-go="01"]'), 'S1-7', 'ok'],
+  ['11',    b => !state.wantsNewCard && b.matches('[data-go="02"]'), 'S1-7', 'more'],
   ['S3-3',  '[data-here-button]',              'S3-3', 'a'],
-  ['S3-3',  '[data-term="이체한도 변경"]',       'S3-3', 'b'],    // [앱 한도 안내]
+  ['S3-3',  '[data-here-no]',                  'S3-3', 'b'],    // [아니오] → 홈
   ['S3-5c', '[data-go="S3-5w"]',               'S3-5', 'ok'],   // [다 입력했어요]
+  ['S3-한도', '[data-go="S3-5c"]',             'S3-한도', 'a'],
+  ['S3-한도', '[data-go="B5"]',                'S3-한도', 'b'],
   ['S3-6',  '[data-confirm-yes]',              'S3-6', 'yes'],
   ['S3-6',  '[data-go="S3-6f"]',               'S3-6', 'no'],
   ['S3-7',  '[data-go="01"], [data-go="02"]',  'S3-7', 'ok'],
   ['S5-3',  '[data-savings]',                  'S5-3', 'ok'],
-  ['S5-5',  '[data-method="일부만 찾기"]',        'S5-5', 'a'],
-  ['S5-5',  '[data-method="적금을 두고 빌리기"]',  'S5-5', 'b'],
+  ['S5-5',  '[data-method="적금 전부 찾기"]',        'S5-5', 'd'],
+  ['S5-5',  '[data-method="적금 일부만 찾기"]',        'S5-5', 'a'],
+  ['S5-5',  '[data-method="적금은 그대로 두고 돈 빌리기"]',  'S5-5', 'b'],
   ['S5-6',  '[data-go="B6"]',                  'S5-6', 'a'],    // [연결할게요] (이어서 handoff도 감)
   ['S5-6',  '[data-go="01"]',                  'S5-6', 'b'],    // [알겠어요]
   ['B4',    '[data-money-choice="now"]',       '공통-3', 'a'],
@@ -2901,7 +2906,7 @@ document.addEventListener('click', e => {
   }
   if (e.target.closest('[data-stop-yes]')) state.stopYes = true;                                   // S1: 정지를 요청함
   if (e.target.closest('[data-stop-no]')) { state.stopYes = false; state.cardPicked = false; }   // S1: 다시 고르러 감
-  if (e.target.closest('[data-here-button]')) state.hereAnswer = true;   // S3-3: [네, 지금 보낼래요]를 누름
+  if (e.target.closest('[data-here-button]')) state.hereAnswer = true;   // S3-3: [예]를 누름
   const newCard = e.target.closest('[data-new-card]');
   if (newCard) {   // 10에서 고른 답: 마무리 화면에 뜨는 S1-6(새 카드 전달) 또는 S1-7(마무리 인사)을 보낸 것으로 기록
     state.wantsNewCard = newCard.dataset.newCard === 'yes';
@@ -2935,7 +2940,7 @@ document.addEventListener('click', e => {
       if (rule === 'B5' || rule === 'B6') state.returnTo = state.screen;
       scn()?.onCard?.(state.screen, id);   // 직원이 보낸 카드에 맞춰 고객 답을 정해야 하는 경우
       if (!state.sentCards.includes(id)) state.sentCards.push(id);
-      sendToServer({ type: 'card', card_id: CARD_ID_MAP[id] ?? id }, 'staff');   // 서버에 없는 카드(S1-7, S3-한도 등)는 서버가 unknown_card를 돌려줌
+      sendToServer({ type: 'card', card_id: CARD_ID_MAP[id] ?? id }, 'staff');
       go(rule);
     }
     else console.info(`[카드] ${id} (이동할 화면 없음)`);
