@@ -113,3 +113,16 @@ def test_total_time_limit_even_if_pieces_keep_coming(monkeypatch):
         G.call_ollama(build_messages(WORDS), timeout=30)
     assert clock["now"] == 40  # 30초를 처음 넘긴 조각에서 멈춤
     assert G.make_sentence(WORDS)["source"] == "failed"
+
+
+def test_rejected_sentence_and_reason_are_sent_back():
+    seen = []
+
+    def call(messages):
+        seen.extend(messages)
+        return json.dumps(GOOD, ensure_ascii=False), 1.0, 2.0
+
+    G.make_sentence(WORDS, call=call, rejected=("통장이요.", "카드가 빠짐"))
+    assert [m["role"] for m in seen] == ["system", "user", "assistant", "user"]
+    assert json.loads(seen[2]["content"]) == {"sentence": "통장이요."}
+    assert seen[3]["content"] == "틀렸다. 카드가 빠짐. 고쳐서 다시."

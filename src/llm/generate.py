@@ -6,7 +6,7 @@ import urllib.request
 from src.llm.prompt import FIELDS, build_messages
 
 URL = "http://localhost:11434/api/chat"
-MODEL = "midm-2.0-mini:Q4_K_M"  # 팀 드라이브 06_LLM/모델의 gguf와 Modelfile.midm으로 등록
+MODEL = "d5a"  # Midm 2.0 Mini 로라 학습 모델. 등록 방법은 src/llm/finetune/README.md
 SCHEMA = {"type": "object",
           "properties": {name: {"type": "string"} for name in FIELDS},
           "required": FIELDS}
@@ -43,15 +43,20 @@ def parse_answer(text):
     return {k: answer[k] for k in FIELDS}
 
 
-def make_sentence(words, examples=(), call=call_ollama):
-    """{"sentence", "source", "gen_ms"}. 실패하면 sentence는 비우고 source는 "failed".
+def make_sentence(words, examples=(), call=call_ollama, rejected=None):
+    """{"sentence", "source", "gen_ms"}. rejected를 주면 이유를 알려 주고 다시 만든다. 실패하면 sentence는 비우고 source는 "failed".
 
     원래 단어는 서버가 따로 보관해 항상 직원에게 보여 주고, 실패 안내 문구는 화면에서 만든다.
     source가 "llm"인 문장도 가드레일을 통과한 뒤에만 직원에게 보낸다.
     """
     start = time.perf_counter()
+    messages = build_messages(words, examples)
+    if rejected:  # (검사에 막힌 문장, 막힌 이유). temperature 0이라 그냥 다시 부르면 같은 문장이 나온다
+        sentence, reason = rejected
+        messages += [{"role": "assistant", "content": json.dumps({"sentence": sentence}, ensure_ascii=False)},
+                     {"role": "user", "content": f"틀렸다. {reason}. 고쳐서 다시."}]
     try:
-        text, _, _ = call(build_messages(words, examples))
+        text, _, _ = call(messages)
         answer, source = parse_answer(text), "llm"
     except (OSError, ValueError, RuntimeError):
         answer, source = {"sentence": ""}, "failed"
