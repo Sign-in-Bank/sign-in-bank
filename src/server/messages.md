@@ -486,7 +486,7 @@ def get_cards() -> list[dict]:                          # 카드 담당
 
 | 파일 | 기본 위치 | 받는 곳 | 바꾸려면 |
 |---|---|---|---|
-| 모델 묶음 설정과 모델들 | `models/v2_ensemble.json` (+ 그 안에 적힌 모델 폴더) | 팀 드라이브 `09_모델` | 환경 변수 `SIB_RECIPE` |
+| 모델 묶음 설정과 모델들 | `models/demo500b_ensemble.json`이 있으면 그것, 없으면 `models/v2_ensemble.json` (+ 그 안에 적힌 모델 폴더) | 팀 드라이브 (`demo500b_model.zip`, `09_모델`) | 환경 변수 `SIB_RECIPE` |
 | 동시출현 표 | `data/context/cooc_v2.json` | 팀 드라이브 `08_맥락` | 환경 변수 `SIB_COOC` |
 
 - `cooc_v2.json`이 없으면 맥락 없이 동작합니다 (후보는 모델 확률 순).
