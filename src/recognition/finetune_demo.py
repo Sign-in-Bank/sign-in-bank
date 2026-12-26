@@ -39,6 +39,8 @@ from src.recognition.segment import find_segments
 from src.utils import load_config, read_csv
 
 BASE_RECIPE = "models/v2_ensemble.json"
+# 직전 단어로 후보를 다시 고르는 설정. 원래 모델 값을 그대로 이어받는다
+CONTEXT_KEYS = ("lambda", "mix", "context", "context_table")
 DICT_DIR = "data/external/sldict"
 INDEX = "data/keypoints/index_v2.csv"
 SPLIT = "data/splits/split_v1.csv"
@@ -200,6 +202,11 @@ def hits(probs, y, allow):
     return int((top[:, 0] == y).sum()), int((top == y[:, None]).any(1).sum())
 
 
+def context_settings(spec):
+    """원래 recipe의 맥락 설정. 없으면 끈다."""
+    return {"lambda": 0, "mix": 0, **{k: spec[k] for k in CONTEXT_KEYS if k in spec}}
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -296,13 +303,13 @@ def main(argv=None):
         torch.save(model.state_dict(), folder / "model.pt")
         files = {"vocab.json": words, "config.json": {"encoder": encoder, "preprocess": base[2]},
                  "calibration.json": {"temperature": 1.0, "threshold": 0.7,
-                                      "reject_threshold": 0.3, "lambda": 0, "mix": 0}}
+                                      "reject_threshold": 0.3, **context_settings(spec)}}
         for file, value in files.items():
             (folder / file).write_text(json.dumps(value, ensure_ascii=False, indent=1),
                                        encoding="utf-8")
     recipe = {"name": "시연용 (v2를 팀 녹화와 수어사전 영상으로 이어서 학습)", "members": names,
               "temperature": 1.0, "threshold": 0.7, "reject_threshold": 0.3,
-              "lambda": 0, "mix": 0,
+              **context_settings(spec),
               "note": "학습에 쓴 팀 녹화로는 점수를 낼 수 없다. 새로 찍은 영상으로 확인할 것."}
     path = Path("models") / f"{args.name}_ensemble.json"
     path.write_text(json.dumps(recipe, ensure_ascii=False, indent=1), encoding="utf-8")
