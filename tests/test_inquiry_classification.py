@@ -5,6 +5,7 @@ import json
 import pytest
 from fastapi.testclient import TestClient
 
+from src.llm import classify as C
 from src.server import app as A
 from src.server.session import Session
 
@@ -23,7 +24,7 @@ def test_model_request_and_categories(monkeypatch, category, key, recommend):
         assert timeout == A.CLASSIFY_TIMEOUT
         return io.BytesIO(json.dumps({'message': {'content': json.dumps(
             {'category': category})}}).encode())
-    monkeypatch.setattr(A.urllib.request, 'urlopen', respond)
+    monkeypatch.setattr(C.urllib.request, 'urlopen', respond)
     result = A.classify_inquiry(['카드', '분실'])
     assert (result['key'], result['recommend']) == (key, recommend)
     assert result['source'] == 'ollama'
@@ -33,14 +34,14 @@ def test_model_request_and_categories(monkeypatch, category, key, recommend):
 def test_incomplete_words_do_not_call_model(monkeypatch, words):
     def unexpected(*args, **kwargs):
         pytest.fail('Incomplete words must not reach Ollama')
-    monkeypatch.setattr(A.urllib.request, 'urlopen', unexpected)
+    monkeypatch.setattr(C.urllib.request, 'urlopen', unexpected)
     assert A.classify_inquiry(words)['status'] == 'incomplete'
 
 
 @pytest.mark.parametrize('content', ['not json', '{"category":"S99"}',
                                      '{"category":[]}', '{}'])
 def test_invalid_output_falls_back(monkeypatch, content):
-    monkeypatch.setattr(A.urllib.request, 'urlopen', lambda *a, **kw:
+    monkeypatch.setattr(C.urllib.request, 'urlopen', lambda *a, **kw:
                         io.BytesIO(json.dumps({'message': {'content': content}}).encode()))
     result = asyncio.run(A.classify_safely(['카드']))
     assert result['status'] == 'error'
@@ -51,7 +52,7 @@ def test_invalid_output_falls_back(monkeypatch, content):
 def test_connection_failure(monkeypatch, error):
     def fail(*args, **kwargs):
         raise error
-    monkeypatch.setattr(A.urllib.request, 'urlopen', fail)
+    monkeypatch.setattr(C.urllib.request, 'urlopen', fail)
     assert asyncio.run(A.classify_safely(['카드']))['status'] == 'error'
 
 
