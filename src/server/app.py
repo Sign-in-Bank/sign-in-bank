@@ -11,10 +11,12 @@
 import asyncio
 import csv
 import json
+import os
 import time
 from pathlib import Path
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -134,6 +136,11 @@ def rerank_all():
 # ---------- 서버 ----------
 
 app = FastAPI(title="Sign-in Bank 시연 서버")
+# 다른 주소에서 연 화면(파일로 연 index.html?server=…, 다른 노트북)도 /card-resources, /reset 응답을 읽게 허락.
+# 배포할 때는 SIB_CORS_ORIGINS에 화면 주소만 쉼표로 적어 좁힘 (예: https://bank.example.com)
+CORS_ORIGINS = [o.strip() for o in os.environ.get("SIB_CORS_ORIGINS", "*").split(",") if o.strip()]
+app.add_middleware(CORSMiddleware, allow_origins=CORS_ORIGINS, allow_methods=["GET", "POST"],
+                   allow_headers=["Content-Type"])
 DEMO = demo_data.load()  # 시연용 가상 고객 데이터 (assets/demo_customer.json)
 session = Session()
 clients = {role: set() for role in ROLES}

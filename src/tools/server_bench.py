@@ -221,12 +221,16 @@ async def bench_words(http, ws_base, n, proc):
 
 # ---------- C. 문장 ----------
 
-def sentences(k):
+def sentences(k, scenarios=None):
+    """sequences_plan1204.csv 앞에서부터 k개. scenarios(예: {"S3", "S5"})를 주면 그 시나리오 줄만 전부"""
     path = ROOT / "assets" / "scenarios" / "sequences_plan1204.csv"
     out = []
     if path.exists():
         with path.open(encoding="utf-8-sig") as f:
-            out = [row["words"].split() for row in csv.DictReader(f) if row.get("words")]
+            out = [row["words"].split() for row in csv.DictReader(f)
+                   if row.get("words") and (not scenarios or row.get("scenario") in scenarios)]
+    if scenarios:
+        return out
     out = out or FALLBACK_SENTENCES
     return (out * (k // len(out) + 1))[:k]
 
@@ -247,9 +251,9 @@ async def one_sentence(http, ws_base, words):
                          "gen_ms": summary.get("gen_ms")}
 
 
-async def bench_sentences(http, ws_base, k):
+async def bench_sentences(http, ws_base, k, scenarios=None):
     rows = []
-    for words in sentences(k):
+    for words in sentences(k, scenarios):
         c, s, _, row = await one_sentence(http, ws_base, words)
         rows.append(row)
         await c.close(); await s.close()
@@ -413,7 +417,8 @@ async def main(args):
     out = {"time": datetime.now().isoformat(timespec="seconds"), "url": http, "rss_start_mb": rss_mb(proc)}
     if "C" in only or "A" in only:
         print(f"\n[C] 문장 {args.sentences}개를 LLM에 보내는 중… (첫 호출 = A의 LLM 콜드 스타트)")
-        out["C"] = await bench_sentences(http, ws_base, args.sentences)
+        scen = {x.strip().upper() for x in args.scenarios.split(",") if x.strip()} or None
+        out["C"] = await bench_sentences(http, ws_base, args.sentences, scen)
     if "B" in only:
         print(f"\n[B] 가짜 웹캠으로 단어 {args.words}개 (실시간 20fps)…")
         out["B"] = await bench_words(http, ws_base, args.words, proc)
@@ -470,6 +475,8 @@ def report(out):
         src = {r['source'] for r in C['rows']}
         if src <= {"template"}:
             print("     ⚠ source가 template뿐 → 진짜 LLM이 아니라 가짜 문장이에요 (Ollama·모델 확인)")
+        for r in C["rows"]:  # 한 줄씩: 어떤 순서가 막혔는지 (막힌 문장과 이유는 직원 화면에 안 가서 여기도 없음)
+            print(f"     {r['guard']:>7}  {' '.join(r['words'])}")
         if C["guards"].get("fail", 0) == total:
             print("     ⚠ 전부 fail → LLM이 문장을 못 만들고 있어요 (Ollama가 꺼져 있거나 모델이 없음). 시간도 의미 없음")
     if D:
@@ -500,6 +507,7 @@ def parse():
     p.add_argument("--only", default="", help="예: B,C")
     p.add_argument("--words", type=int, default=10)
     p.add_argument("--sentences", type=int, default=12)
+    p.add_argument("--scenarios", default="", help="C에서 이 시나리오 순서만 전부 (예: S3,S5)")
     p.add_argument("--soak-min", type=float, default=0)
     p.add_argument("--log", default=None)
     return p.parse_args()
