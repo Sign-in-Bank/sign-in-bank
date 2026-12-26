@@ -253,11 +253,13 @@
     max-width: 62%;
     text-align: right;
     font-size: 17px; font-weight: 600; line-height: 1.45;
+    word-break: keep-all; text-wrap: balance;   /* 여러 부분이 안 보일 때: 낱말 중간에서 끊지 않고 줄 길이를 고르게 */
     color: var(--text-sub);
     opacity: 0; transition: opacity .25s;
     pointer-events: none;
   }
   .pose-hint.is-on { opacity: .9; }
+  .pose-hint .part { white-space: nowrap; }   /* "오른쪽 팔꿈치"처럼 한 부분 이름은 한 줄에 붙여 둠 */
   .cam-mini { position: relative; overflow: hidden; }
   /* 서버 모드(?server=…)에서 웹캠 화면이 들어감. 고객이 거울처럼 보도록 좌우만 뒤집어 보여 줌 (서버로 가는 좌표는 원본 기준) */
   .cam-video {
@@ -326,7 +328,7 @@
     border-color: var(--text-sub);
     color: var(--text-sub);
   }
-  .chip--unsure { border-style: dashed; }   /* 애매한 단어: 1등 후보(?) — 글자는 보통 색, 테두리만 점선 */
+  .chip--unsure { border-style: dashed; }   /* 애매한 단어: 1등 후보(애매) — 글자는 보통 색, 테두리만 점선 */
 
   /* 04: 단어 카드 줄 — 제목 바로 아래에 놓고, 버튼은 맨 아래 */
   .words {
@@ -899,6 +901,7 @@ const MOCK = {
     { id: '공통-2', label: '상담사 연결', text: '수어 상담사에게 연결할게요.' },
     { id: '공통-3', label: '송금 확인',   text: '지금 돈을 보내려는 건가요, 이미 보낸 돈에 문제가 있나요?' },
   ],
+
   // 07: 직원이 보낸 카드(공통-1)에 맞춰 고객 화면에 나오는 안내
   idScreen: {
     signs: ['보여주다'],
@@ -974,7 +977,7 @@ const MOCK = {
 /* =========================================================
    화면 이동
    ========================================================= */
-const state = { screen: '01', scenario: null, cls: null, returnTo: null, chosenCard: 'check', wantsNewCard: true, wordIndex: null, slot: null, slotMode: 'insert', newWord: null, base: null, failCount: 0, answerFail: 0, hereAnswer: false, idChecked: false, payNow: false, account: null, bank: null, accNo: '', amount: '', fixing: false, confirmed: false, cardPicked: false, stopYes: false, savings: null, method: '', sentCards: [], picked: null, term: null, videoWord: null, videoFrom: null };  // chosenCard: 08에서 고른 카드 / wantsNewCard: 10에서 고른 답
+const state = { screen: '01', scenario: null, cls: null, returnTo: null, chosenCard: 'check', wantsNewCard: true, wordIndex: null, slot: null, slotMode: 'insert', newWord: null, base: null, failCount: 0, answerFail: 0, hereAnswer: false, idChecked: false, payNow: false, account: null, bank: null, accNo: '', amount: '', fixing: false, confirmed: false, cardPicked: false, stopYes: false, savings: null, method: '', sentCards: [], wordsSent: false, picked: null, term: null, videoWord: null, videoFrom: null };  // chosenCard: 08에서 고른 카드 / wantsNewCard: 10에서 고른 답
 
 function go(screen) {
   if (!SCREENS[screen]) {
@@ -984,6 +987,8 @@ function go(screen) {
   if (screen === '02' && (state.screen === '01' || Object.values(SCENARIOS).some(sc => sc.endScreen === state.screen))) {   // 새 상담 (첫 화면이나 마무리 화면에서 시작)
     resetConsult();
   }
+  if (screen === '01' && state.screen !== '01') { resetConsult(); previewMode = false; }   // 시작 화면으로 돌아오면 직원 카드 '보냄' 표시·고객 값도 비움
+  if (screen === '06' || screen === 'B2') state.wordsSent = true;   // 고객 말이 직원에게 도착함 → 이때부터 응답 카드를 누를 수 있음
   if (screen === '05' && state.screen === '04') applyClassification();
   if (screen === 'S3-5w' || screen === 'S3-5') state.fixing = false;   // S3: 고친 값을 다시 보냈거나, 직원이 이체 정보 입력을 처음부터 다시 보냄
   if (screen === '07' && !SCREENS[state.screen].popup && state.screen !== '07') state.idChecked = false;
@@ -1051,11 +1056,11 @@ function staffHead(status) {
 function staffPanel({ status, said, waiting = false, rows = null, groups = null, recommend = null, sent = [], extra = '', footer = '' }) {
   const lines = rows ?? [['고객이 말한 내용', said, false, waiting]];
   const sets = groups ?? [{ title: '공통 카드', cards: MOCK.commonCards }];
-  const sentNow = state.sentCards.length ? state.sentCards : sent;   // 직원이 실제로 누른 카드 (주소로 화면만 열었을 때는 화면별 기본값)
+  const sentNow = state.sentCards.length || !previewMode ? state.sentCards : sent;   // 직원이 실제로 누른 카드 (주소로 화면만 열었을 때만 화면별 기본값)
   const cardHTML = c => {
     const mark = c.id === recommend ? ' · 추천' : sentNow.includes(c.id) ? ' · 보냄' : '';
     const cls = c.id === recommend ? ' card--recommend' : sentNow.includes(c.id) ? ' card--sent' : '';
-    const locked = !cardReady(c.id);   // 고객이 아직 보내지 않은 값이 필요한 카드는 누를 수 없음
+    const locked = !state.wordsSent || !cardReady(c.id);   // 고객 말이 아직 안 왔거나, 고객이 아직 보내지 않은 값이 필요한 카드는 누를 수 없음
     return `
     <button class="card${cls}" data-card="${esc(c.id)}"${locked ? ' disabled' : ''}>
       <span class="card-code">${esc(c.label)}${mark}</span>
@@ -1144,7 +1149,7 @@ function applyServerClassification(cls) {
 function resetConsult() {
   captured = [];
   wordInfo = [];
-  Object.assign(state, { scenario: null, cls: null, failCount: 0, answerFail: 0, hereAnswer: false, idChecked: false, payNow: false, account: null, bank: null, accNo: '', amount: '', fixing: false, confirmed: false, cardPicked: false, stopYes: false, savings: null, method: '', sentCards: [], picked: null, chosenCard: 'check', wantsNewCard: true });
+  Object.assign(state, { scenario: null, cls: null, failCount: 0, answerFail: 0, hereAnswer: false, idChecked: false, payNow: false, account: null, bank: null, accNo: '', amount: '', fixing: false, confirmed: false, cardPicked: false, stopYes: false, savings: null, method: '', sentCards: [], wordsSent: false, picked: null, chosenCard: 'check', wantsNewCard: true });
 }
 
 /* 08·09 직원 화면에서 보이는 "고객 카드" 박스 */
@@ -2247,7 +2252,7 @@ function mockDoneResult() {
    지금 연결한 것: done → review/retry/fallback, intent, send → sent(+ 직원 summary), 직원 card, handoff, state 저장
    웹캠: stream_start/frames/end, motion, no_body, stream_stop, word_result(02·03 칩, A5 새 단어), 다시 하기 → word_edit delete
          (아래 "웹캠 → 서버" 구역)
-   단어 고치기: 애매한 칸(candidates) "1등 후보(?)" → 후보 보기 → word_pick, 인식된 칸 바꾸기 word_edit replace, 지우기 word_edit delete,
+   단어 고치기: 애매한 칸(candidates) "1등 후보(애매)" → 후보 보기 → word_pick, 인식된 칸 바꾸기 word_edit replace, 지우기 word_edit delete,
          A5 넣기·그만두기 뒤 서버 목록 맞추기, state.words로 단어 화면 다시 그리기
    카드 답: 고객 카드 버튼 → card_answer (CARD_ANSWERS 표. 서버가 그 카드를 기다릴 때만)
    처음으로: 시작 화면(01)으로 돌아가면 POST /reset
@@ -2359,7 +2364,7 @@ const HANDLERS = {
   customer: {
     state:    m => { server.state = m; },                                   // 단계·단어·camera·fails (camera는 웹캠 연결 때 씀)
     review:   m => {                                                        // 단어 확인으로. 칩은 서버 단어 목록 기준
-      setWordsFromServer(m.words ?? []);                                    // 애매한 칸(candidates)은 "1등 후보(?)", unknown은 "알 수 없는 단어"
+      setWordsFromServer(m.words ?? []);                                    // 애매한 칸(candidates)은 "1등 후보(애매)", unknown은 "알 수 없는 단어"
       serverGo(applyDoneResult(m));
     },
     retry:    m => serverGo(applyDoneResult(m)),
@@ -2616,7 +2621,7 @@ Object.assign(HANDLERS.customer, {
       cam.a5Got = true;                      // 서버 목록에 새 단어가 들어감 (넣지 않고 닫으면 지움)
       const chip = document.getElementById('newWordChip'), ok = document.getElementById('newWordOk');
       const unsure = !word && info.status === 'candidates' && info.cands.length;
-      if (chip) { chip.textContent = word ?? (unsure ? `${info.cands[0]}(?)` : MOCK.unknownWord); chip.classList.add('is-on'); }
+      if (chip) { chip.textContent = word ?? (unsure ? `${info.cands[0]}(애매)` : MOCK.unknownWord); chip.classList.add('is-on'); }
       if (ok) ok.disabled = !word && !unsure;
       cam.a5Done = true;                     // 첫 단어만 그 자리에 들어감 → 여기서 멈춤
       camSync();
@@ -2683,10 +2688,10 @@ let captured = [];      // 지금까지 인식된 단어 (null = 빈칸: 알 수
    captured와 같은 순서. 가짜 신호 모드에서는 대부분 비어 있음(undefined) */
 let wordInfo = [];
 const WORD_SCREENS = ['02', '03', '04', 'A1', 'A3', 'A4'];   // 서버 단어 목록(state.words)에 맞춰 다시 그리는 화면
-/* 애매한 단어(candidates): 모델이 하나로 정하지 못하고 후보만 줌 → "1등 후보(?)" 점선 카드, 누르면 후보 보기에서 고름.
+/* 애매한 단어(candidates): 모델이 하나로 정하지 못하고 후보만 줌 → "1등 후보(애매)" 점선 카드, 누르면 후보 보기에서 고름.
    고르지 않고 보내면 빈칸(null)으로 감 (사용자 결정 2026-12-25) */
 const isUnsure = i => captured[i] === null && wordInfo[i]?.status === 'candidates' && wordInfo[i].cands.length > 0;
-const unsureLabel = i => `${wordInfo[i].cands[0]}(?)`;
+const unsureLabel = i => `${wordInfo[i].cands[0]}(애매)`;
 const wordInfoOf = w => ({ status: w.status, word: w.word ?? null, cands: (w.candidates ?? []).map(c => c?.word ?? c).filter(Boolean) });
 function setWordsFromServer(words) {
   const old = wordInfo;
@@ -2716,10 +2721,12 @@ let stepTimer = null;   // 다음 단어가 인식될 때까지의 타이머
    problems = [{ part: 'leftShoulder' }, …] (비어 있으면 안내가 사라짐). 문구는 "왼쪽 어깨까지 나와야 해요." 한 줄뿐
    → 서버가 몸 위치를 보고 보내 주는 값. 지금은 02에서 임시로 흉내 냄 */
 function setPoseHint(problems = []) {
-  const html = problems.length
-    ? `${problems.map(p => MOCK.bodyParts[p.part]).join(', ')}까지 나와야 해요.`
+  // 부분 이름마다 묶어서(.part), 줄이 바뀌어도 "오른쪽 / 팔꿈치"처럼 이름 중간에서 갈라지지 않게 함. 마지막 이름은 "까지"와 붙여 둠
+  const names = problems.map(p => esc(MOCK.bodyParts[p.part]));
+  const html = names.length
+    ? names.map((n, i) => `<span class="part">${n}${i < names.length - 1 ? ',' : '까지'}</span>`).join(' ') + ' 나와야 해요.'
     : '';
-  document.querySelectorAll('.pose-hint').forEach(el => { el.textContent = html; el.classList.toggle('is-on', !!html); });
+  document.querySelectorAll('.pose-hint').forEach(el => { el.innerHTML = html; el.classList.toggle('is-on', !!html); });
 }
 
 let noteTimer = null;   // "손을 내렸어요" 안내를 숨기는 타이머
@@ -2954,7 +2961,7 @@ document.addEventListener('click', e => {
   const card = e.target.closest('[data-card]');
   if (card) {
     const id = card.dataset.card;
-    if (!cardReady(id)) return;
+    if (!state.wordsSent || !cardReady(id)) return;
     const rule = CARD_RULES[state.screen]?.[id] ?? cardTarget(id);   // 화면별 규칙이 없으면 카드의 기본 화면으로
     if (rule) {
       if (rule === 'B5' || rule === 'B6') state.returnTo = state.screen;
@@ -2984,6 +2991,7 @@ buildScenarioScreens();
 
 /* 주소 뒤에 ?screen=B1 처럼 붙이면 그 화면이 바로 열림 (서버 신호 없이 화면만 보고 싶을 때. 팝업 화면은 제외) */
 const startScreen = new URLSearchParams(location.search).get('screen');
+var previewMode = false;   // ?screen= 으로 화면만 열어 본 경우
 const startScenario = new URLSearchParams(location.search).get('scenario');
 if (startScenario && SCENARIOS[startScenario]) { state.scenario = startScenario; MOCK.demoScenario = startScenario; }
 if (new URLSearchParams(location.search).get('llmfail') === '1') MOCK.llmFail = true;
@@ -2997,6 +3005,8 @@ if (startScreen === '04' && !LIVE && !captured.length) {   // 주소로 바로 �
 }
 if (startScreen && SCREENS[startScreen] && !SCREENS[startScreen].popup) {
   state.screen = startScreen;
+  previewMode = true;
+  state.wordsSent = !['01', '02', '03', '04', '05', 'A6', 'B1'].includes(startScreen);   // 주소로 뒤쪽 화면을 바로 열면 고객 말이 온 것으로 봄
   state.scenario ??= ownerOf(startScreen) ?? null;
 }
 render();
