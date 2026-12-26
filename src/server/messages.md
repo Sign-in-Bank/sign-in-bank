@@ -1,5 +1,6 @@
-# 서버 메시지 약속 (초안 v0.9)
+# 서버 메시지 약속 (초안 v0.10)
 
+> v0.10: **고객 문의 자동 분류**(`summary.classification`, `sent.classification`) 문서화, 새 시연 화면 주소 `/ui`
 > v0.9: **연달아 3번 알아듣지 못하면 그림 버튼 화면** (프론트 기획). `done`이 `retry`/`fallback`을 돌려줄 수 있음, `intent`(그림 버튼으로 고른 용건), `state.fails`·`fallback`
 > v0.8: 시연용 가상 고객 데이터(`assets/demo_customer.json`)를 카드에 예시 글(`example`)로 붙임 (S1-3, S1-4 카드 끝자리 / S3-6 받는 분·금액 / S5-5 받을 돈)
 > v0.7: 실제 `cards.json`(#58)과 지금 코드에 맞춤. 기획에서 **버튼·키패드로 값 받기 화면이 빠져서** 키패드·입력 칸·가상 고객 데이터·`scenario`·`interpreter` 제안을 뺌. 수어 통역 요청은 공통-2 카드의 버튼으로
@@ -28,7 +29,8 @@ WebSocket 말고 HTTP로 가져오는 것
 
 | 주소 | 무엇 |
 |---|---|
-| `GET /` | 시연 페이지 (`static/demo.html`) |
+| `GET /` | 임시 시연 페이지 (`static/demo.html`, 서버 시험용) |
+| `GET /ui`, `GET /index.html` | 시연 화면 (`static/index.html`, 프론트) |
 | `POST /reset` | 처음부터 (시연·테스트용) |
 | `GET /card-images/{파일}` | 카드 그림 (`cards/images/`) |
 | `GET /card-resources` | 용어 사전(`assets/terms.json`) + 수어 사전 링크(`assets/sign_sources.csv`의 국립국어원·서울시 사전 주소만) |
@@ -79,7 +81,7 @@ CARD에서 수어로도 답하는 카드(`"sign": true`)면 → 수어를 하는
 | `intent` | 고객 → 서버 | 그림 버튼 화면에서 고른 용건 → 직원에게 `summary` |
 | `send` | 고객 → 서버 | 확인 끝, 직원에게 보내기 (이때 문장 정리) |
 | `sent` | 서버 → 고객 | 직원에게 보냈어요 |
-| `summary` | 서버 → 직원 | 원래 단어 + 검사 결과 (+ 통과 시 문장, 카드에 대한 답이면 `reply_to`) |
+| `summary` | 서버 → 직원 | 원래 단어 + 검사 결과 (+ 통과 시 문장, 카드에 대한 답이면 `reply_to`, 자동 분류 `classification`) |
 | `card_list` | 서버 → 직원 | 보낼 수 있는 카드 전체 (`cards.json`, 연결 시) |
 | `card` | 직원 → 서버 → 고객 | 직원이 고른 카드 |
 | `card_answer` | 고객 → 서버 → 직원 | 고객이 누른 버튼 |
@@ -263,6 +265,42 @@ CARD에서 수어로도 답하는 카드(`"sign": true`)면 → 수어를 하는
 - `unknown`: 미인식인 채로 보낸 칸 번호 (후보를 고른 칸은 미인식이 아님)
 - `guard`: `pass`(검사 통과) / `blocked`(검사에서 막힘) / `fail`(생성 실패) / `error`(함수 오류·시간 초과)
 - **`sentence`는 `guard`가 `pass`일 때만** 들어갑니다. 그 밖에는 null이고 직원은 원래 단어만 봅니다.
+
+### 고객 문의 자동 분류 (`classification`)
+
+[직원에게 보내기](`send`) 때 서버가 **문장 만들기와 동시에** 고객 단어로 용건을 분류해서, 직원 화면이 추천 카드를 미리 띄울 수 있게 합니다 (LLM 담당).
+- 분류 모델: Ollama `qwen2.5:3b` (문장 만들기 모델과 따로). 시연 PC에 이 모델도 받아 두어야 합니다
+- **확정·고른 단어만** 씁니다. 미인식 칸(`null`)이 하나라도 있으면 모델을 부르지 않고 `status: "incomplete"`
+- 분류가 끝날 때까지 기다렸다가 `summary`를 보냅니다 (최대 30초). 실패해도 `summary`는 그대로 가고, `status: "error"`로 옵니다
+- 그림 버튼으로 고른 용건(`intent`)의 `summary`에는 `classification`이 없습니다 (고객이 직접 고른 것이라서)
+
+`summary`와 고객의 `sent`에 함께 들어갑니다
+```json
+{"type": "summary", "round": 1, "words": ["카드", "잃어버리다"], "guard": "pass", "...": "...",
+ "classification": {"key": "S1", "recommend": "공통-1", "category": "S1",
+                    "source": "ollama", "model": "qwen2.5:3b", "status": "ok",
+                    "todo": "고객 문의 내용을 직원이 확인해 주세요."}}
+{"type": "sent", "guard": "pass", "classification": {"...": "같은 내용"}}
+```
+
+| `category` | 뜻 | `key` (시나리오) | `recommend` (추천 카드) |
+|---|---|---|---|
+| `S1` | 카드 분실·정지 | `S1` | `공통-1` |
+| `S3` | 송금 실패·이체 한도 | `S3` | `S3-2` |
+| `S5` | 적금 해지 | `S5` | `공통-1` |
+| `transfer` | 단순 송금 | null | `공통-3` |
+| `mistake` | 잘못 보낸 돈(착오송금) | null | `공통-2` |
+| `unknown` | 불명확, 여러 용건 | null | null |
+
+| `status` | 뜻 | `source` |
+|---|---|---|
+| `ok` | 분류함 | `ollama` |
+| `incomplete` | 미인식 칸이 있거나 단어가 없어서 분류 안 함 | `none` |
+| `error` | Ollama 연결 실패·시간 초과·이상한 답 | `none` |
+
+- `ok`가 아니면 `key`, `recommend`는 null이고, 직원 화면은 `todo` 글("직원이 확인해 주세요")을 보여 주면 됩니다
+- 추천은 **추천일 뿐**이라 직원은 다른 카드를 보내도 됩니다
+- 코드 위치는 지금 `app.py`의 `classify_inquiry`이고, `src/llm/`으로 옮길 예정 (LLM 담당)
 
 ### card_list
 
@@ -475,7 +513,7 @@ def get_cards() -> list[dict]:                          # 카드 담당
 ## 아직 정할 것
 
 - 수어로도 답하는 카드: 기획서상 **S1-5, S3-3**에 `"sign": true` 넣기 (카드 담당)
-- 직원 화면에서 카드를 시나리오별로 묶을지, 첫 마디 단어로 시나리오를 **추천**할지
+- 분류 모델과 문장 모델이 동시에 돌 때 시연 PC 속도 (`python -m src.tools.server_bench --only C`로 다시 재기)
 - 로그의 `summary`에 고객 단어 목록을 남기는데, 팀 규칙("문장 원문은 안 남김")에 괜찮은지
 - `model_version`, `latency_ms`를 화면에 보여 줄지 (지금은 그대로 전달만)
 
@@ -484,3 +522,4 @@ def get_cards() -> list[dict]:                          # 카드 담당
 - 기준값: `threshold` 0.72, `reject_threshold` 0.34, `lambda` 0.25, `mix` 1 (`v2_ensemble.json`, 서영 확인)
 - 맥락은 `cooc`만 씀 (`bigram`은 안 씀)
 - `summarize` 반환 형식은 지금 그대로
+- 시나리오 추천은 LLM 자동 분류(`classification`)로 함
