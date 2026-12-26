@@ -31,9 +31,9 @@ uvicorn src.server.app:app --reload
 
 ## 인식 모델 연결 준비 (처음 한 번)
 
-1. 팀 드라이브 `09_모델`에서 `v2_ensemble.json`과 그 안에 적힌 모델 폴더들을 받아 `models/`에 둡니다
+1. 팀 드라이브에서 시연용 모델 `demo500b_model.zip`을 받아 `models/` 안에 풉니다 (`demo500b_ensemble.json` + 모델 폴더 2개). 없으면 서버는 `09_모델`의 `v2_ensemble.json`을 씁니다
 2. 팀 드라이브 `08_맥락`에서 `cooc_v2.json`을 받아 `data/context/`에 둡니다
-3. 서버를 켜면 터미널에 `[handlers] 모델 N개, 단어 N개, 맥락 표 있음 …`이 나오면 준비 끝
+3. 서버를 켜면 터미널에 `[handlers] 모델 묶음 demo500b_ensemble.json, 모델 2개, 단어 500개, 맥락 표 있음 …`이 나오면 준비 끝 (`SIB_RECIPE`를 따로 넣지 않아도 됨)
 
 4. LLM 문장 정리는 `src/llm/service.py`를 씁니다. `kiwipiepy`와 LLM 실행 환경이 필요해서, 없으면 터미널에
    `[handlers] LLM을 쓰지 못해서 가짜 문장으로 동작해요`가 나오고 가짜 문장으로 돌아갑니다. (`pip install -r requirements.txt`)
@@ -43,7 +43,7 @@ uvicorn src.server.app:app --reload
 경로를 바꾸려면 PowerShell에서 서버를 켜기 전에:
 
 ```powershell
-$env:SIB_RECIPE = "models/v2_ensemble.json"
+$env:SIB_RECIPE = "models/v2_ensemble.json"   # 시연용(demo500b) 대신 예전 모델로 켤 때
 $env:SIB_COOC = "data/context/cooc_v2.json"
 $env:SIB_FAKE_PREDICT = "1"   # 모델 없이 GUI 좌표만 먼저 연결해 볼 때
 $env:SIB_FAKE_LLM = "1"       # LLM 없이 가짜 문장으로

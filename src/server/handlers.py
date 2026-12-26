@@ -10,7 +10,8 @@ app.py가 부르는 함수
     summarize(words)                              LLM 문장 정리 (src/llm/service.py). 못 읽으면 이 함수가 없음
 
 파일 위치 (환경 변수로 바꿀 수 있음, 둘 다 GitHub에 올리지 않음)
-    SIB_RECIPE   모델 묶음 설정. 기본 models/v2_ensemble.json  (팀 드라이브 09_모델)
+    SIB_RECIPE   모델 묶음 설정. 기본: models/demo500b_ensemble.json이 있으면 그것, 없으면 models/v2_ensemble.json
+                 (팀 드라이브 09_모델. 켤 때 로그에 어느 묶음인지 찍힘)
                  temperature, threshold, reject_threshold, lambda, mix가 이 파일에 있음
     SIB_COOC     동시출현 표. 기본 data/context/cooc_v2.json   (팀 드라이브 08_맥락)
                  없으면 맥락 없이 동작 (후보는 모델 확률 순)
@@ -31,7 +32,9 @@ import numpy as np
 from src.extract.to_common import mediapipe_to_common
 from src.recognition import predict as rec
 
-RECIPE = os.environ.get("SIB_RECIPE", "models/v2_ensemble.json")
+DEMO_RECIPE = os.path.join("models", "demo500b_ensemble.json")  # 시연용 (#84, 단어 500개)
+BASE_RECIPE = os.path.join("models", "v2_ensemble.json")
+RECIPE = os.environ.get("SIB_RECIPE") or (DEMO_RECIPE if os.path.exists(DEMO_RECIPE) else BASE_RECIPE)
 COOC_PATH = os.environ.get("SIB_COOC", os.path.join("data", "context", "cooc_v2.json"))
 BIGRAM_PATH = os.environ.get("SIB_BIGRAM")
 USE_FAKE = os.environ.get("SIB_FAKE_PREDICT") == "1"
@@ -97,7 +100,7 @@ def warmup():
         return
     spec, members, vocab = rec.load_ensemble(RECIPE)
     _ctx["calibration"] = {k: spec.get(k) for k in CALIBRATION_KEYS}
-    print(f"[handlers] 모델 {len(members)}개, 단어 {len(vocab)}개, "
+    print(f"[handlers] 모델 묶음 {os.path.basename(RECIPE)}, 모델 {len(members)}개, 단어 {len(vocab)}개, "
           f"맥락 표 {'있음' if _ctx['cooc'] else '없음'}, 설정 {_ctx['calibration']}")
 
 
