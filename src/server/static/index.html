@@ -991,6 +991,7 @@ function go(screen) {
   if (owner && owner !== state.scenario) state.scenario = owner;
   if (screen === 'C1' && state.screen !== 'C1') state.answerFail = 0;
   if (state.screen === 'A5' && screen !== 'A5') a5Discard();
+  if (screen === 'A6') state.outIntent = null;   // 그림 화면으로 돌아옴(연결 팝업을 닫음) → 다시 고르게 함
   if (screen === '01' && state.screen !== '01') resetServer();   // 상담이 끝나 시작 화면으로 → 서버도 처음부터   // 단어 더 넣기를 [그만두기]·바깥 눌러 닫음 → 서버에 들어간 새 단어를 지움
   // [다 말했어요]: 서버에 done을 보내고, 서버 답(review / retry / fallback)에 따라 화면을 정함. 실패 횟수는 서버가 셈
   if (screen === '04' && (state.screen === '02' || state.screen === '03') && !fromServer) {
@@ -1123,14 +1124,8 @@ function classify(words) {
 }
 /* 04에서 [다 맞아요 (보내기)]를 누르면, 고친 단어까지 포함한 최종 단어로 시나리오를 정함 */
 function applyClassification() {
-  if (LIVE) { state.cls = null; state.scenario = null; return; }
   state.cls = classify(captured.filter(w => w !== null));
   state.scenario = SCENARIOS[state.cls.key] ? state.cls.key : null;   // 아직 만들지 않은 시나리오는 "모름"으로 둠
-}
-function applyServerClassification(cls) {
-  if (!cls) return;   // 그림으로 직접 고른 용건은 그대로 유지
-  state.cls = cls;
-  state.scenario = SCENARIOS[cls.key] ? cls.key : null;
 }
 /* 새 상담이 시작될 때 고객이 고른 값을 모두 비움 */
 function resetConsult() {
@@ -2346,7 +2341,6 @@ const HANDLERS = {
     retry:    m => serverGo(applyDoneResult(m)),
     fallback: m => serverGo(applyDoneResult(m)),
     sent:     m => {                                                        // 직원에게 보냄. 문장이 만들어지지 않았으면 B2
-      applyServerClassification(m.classification);
       if (state.screen === '05' || state.screen === 'A6' || state.screen === 'B3')
         serverGo(m.guard === 'pass' || m.guard === 'none' ? '06' : 'B2');
     },
@@ -2356,7 +2350,7 @@ const HANDLERS = {
   },
   staff: {
     state:    m => { server.staffState = m; },
-    summary:  m => { server.summary = m; applyServerClassification(m.classification); if (state.screen === '06' || state.screen === 'B2') render(); },
+    summary:  m => { server.summary = m; if (state.screen === '06' || state.screen === 'B2') render(); },
     card_list: m => { server.cards = m.cards ?? []; },
     card_answer: m => { server.lastAnswer = m; console.info('[고객 답]', m.card_id, m.answer, m.text); },   // 직원 화면은 같은 페이지의 고객 화면 기준으로 이미 그려짐
     handoff:  () => { if (state.screen !== 'B6') serverGo('B6'); },
@@ -2913,8 +2907,10 @@ document.addEventListener('click', e => {
   const picked = e.target.closest('[data-picked]');
   if (picked) {                                                                // A6에서 그림으로 고른 용건
     state.picked = picked.dataset.picked; state.failCount = 0;
-    // 그림으로 고른 용건을 서버에 보냄 (text가 없으면 서버가 value를 씀). 수어 상담사로 바로 가는 그림(B5)은 보낼지 아직 정하지 않음
+    // 그림으로 고른 용건을 서버에 보냄 (text가 없으면 서버가 value를 씀).
+    // 수어 상담사로 바로 가는 그림(환전·새 통장·돈 잘못 보냄)은 B5에서 [연결할게요]를 누를 때 intent → handoff 순서로 보냄 (팀 결정 2026-12-26)
     if (picked.dataset.go !== 'B5') sendToServer({ type: 'intent', value: picked.dataset.picked });
+    else state.outIntent = picked.dataset.picked;
     state.scenario = SCENARIOS[picked.dataset.scenario] ? picked.dataset.scenario : null;
     state.cls = picked.dataset.rec ? { key: picked.dataset.scenario, recommend: picked.dataset.rec } : null;   // 직원 화면에서 추천할 카드
   }
@@ -2922,6 +2918,10 @@ document.addEventListener('click', e => {
   if (goBtn) {
     if (goBtn.dataset.go === 'B5' || goBtn.dataset.go === 'B6') state.returnTo = state.screen;
     // 고객이 직접 연결을 확정함 → 인계 요청 (메시지 이름은 서버와 맞출 것). 직원 화면의 연결 버튼은 여기에 해당하지 않음
+    if (goBtn.dataset.go === 'B6' && state.outIntent && !goBtn.closest('#staff')) {   // 범위 밖 그림을 고르고 연결을 확정함 → 고른 용건을 먼저
+      sendToServer({ type: 'intent', value: state.outIntent });
+      state.outIntent = null;
+    }
     if (goBtn.dataset.go === 'B6') sendToServer({ type: 'handoff' }, goBtn.closest('#staff') ? 'staff' : 'customer');   // 고객이 연결을 확정함 / 직원이 연결함
     go(goBtn.dataset.go);
     return;
