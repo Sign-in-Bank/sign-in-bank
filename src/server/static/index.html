@@ -95,6 +95,9 @@
     overflow: hidden;
   }
   .panel--staff > .panel-head { margin-bottom: 6px; }
+  /* 넓은 화면: 직원 화면 전체(글씨·카드·버튼)를 같은 비율로 조금만 키움 */
+  @media (min-width: 1500px) { .panel--staff { zoom: 1.06; } }
+  @media (min-width: 1700px) { .panel--staff { zoom: 1.12; } }
   .staff-body {
     flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 14px 0 16px;
     /* 스크롤될 때 내용이 위(상담 중)·아래(직원 연결 버튼)에 딱 붙지 않고 살짝 흐려지며 사라짐 */
@@ -105,6 +108,8 @@
   .staff-body > .box:first-child { margin-top: 0; }
   .btn-secondary.btn-staff,
   .btn-primary.btn-staff { flex: none; margin-top: 10px; height: 60px; font-size: 20px; }
+  .staff-foot { flex: none; display: flex; gap: 12px; }   /* 마무리 화면: [수어 상담사 연결] [상담 끝내기] 나란히 */
+  .staff-foot .btn-staff { flex: 1; }
 
   #customer .panel-head { min-height: 48px; }   /* 오른쪽 버튼이 없는 화면(11)도 높이를 같게 */
   .panel-head {
@@ -406,6 +411,17 @@
     overflow: hidden;
   }
   .ref-video { height: clamp(170px, 30vh, 320px); align-self: center; }
+  /* 실제 수어 영상(서버 /card-resources 의 videos). 영상은 바꾸지 않음(저작권 조건): 자르지 않고 칸 안에 통째로 보여 줌 */
+  .has-sign-video { position: relative; padding: 0; }
+  .sign-video { width: 100%; height: 100%; object-fit: contain; display: block; }
+  .sign-video-word {   /* 여러 단어를 이어서 볼 때 지금 나오는 단어 (영상 위에 글자를 얹지 않게 영상 밖, 아래에) */
+    align-self: center; margin-top: -4px;
+    padding: 4px 14px; border-radius: 999px;
+    background: var(--surface-soft); color: var(--text); font-size: 16px; font-weight: 700;
+  }
+  .video-src { margin-top: -6px; font-size: 13px; color: var(--text-sub); text-align: center; }   /* 영상 출처 (저작권 조건) */
+  .video-src a { color: inherit; text-decoration: underline; }
+
 
   /* B5: 수어 상담사 연결 확인 */
   .connect-top { display: flex; align-items: center; gap: 22px; }
@@ -563,6 +579,8 @@
     letter-spacing: -0.035em;
     white-space: pre-line;   /* 제목에 \n이 있으면 줄을 바꿈 */
   }
+  .id-head { text-align: center; }
+  .id-sub { margin-top: 12px; font-size: 22px; font-weight: 500; color: var(--text-sub); }   /* 제목 아래 작은 한 줄 (마무리 인사) */
   .signs.signs--left { justify-content: flex-start; }
   .signs { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; }
 
@@ -621,8 +639,8 @@
   /* A6: 그림 버튼 2열 × 3줄, 남는 높이를 나눠 씀 */
   .pic-tiles { flex: 1; min-height: 0; margin-top: 28px; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: repeat(3, 1fr); gap: 20px; }
   .pic-tile {
-    display: flex; align-items: center; gap: 22px;
-    padding: 18px 24px;
+    display: flex; align-items: center; gap: clamp(22px, 2vw, 36px);   /* 넓은 화면에서는 그림·글씨와 함께 커짐 */
+    padding: 18px clamp(24px, 2.2vw, 40px);
     border-radius: 24px;
     border: 1.5px solid var(--border-strong);
     background: var(--surface);
@@ -631,7 +649,7 @@
   }
   .pic-tile:hover { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
   .pic-slot {
-    flex: none; height: 100%; max-height: 110px; aspect-ratio: 1;
+    flex: none; height: 100%; max-height: clamp(110px, 9vw, 160px); aspect-ratio: 1;
     border-radius: 20px; background: var(--surface-soft); color: var(--text-sub);
     display: flex; align-items: center; justify-content: center; font-size: 18px;
   }
@@ -639,10 +657,13 @@
   .pic-slot .badge { fill: var(--surface-soft); }   /* 오른쪽 아래 작은 표시: 뒤에 겹친 선을 가림 */
   .pic-slot svg { position: absolute; inset: 16%; width: 68%; height: 68%;   /* 칸 크기를 바꾸지 않게 띄워 둠 */
      fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
-  .pic-name { font-size: 26px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.3; }
+  .pic-name { font-size: clamp(26px, 2vw, 36px); font-weight: 700; letter-spacing: -0.02em; line-height: 1.3; word-break: keep-all; }
+  .nowrap { white-space: nowrap; }   /* 문장·낱말 중간에서 줄이 끊기지 않게 */
 
   .choices { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
   .choices--3 { grid-template-columns: repeat(3, 1fr); }
+  .choices--one { display: flex; justify-content: center; }   /* 버튼 하나: 가운데, 두 개일 때 한 칸 너비 */
+  .choices--one .choice { width: calc(50% - 10px); }
   .choice {
     min-height: 76px;
     padding: 10px 14px;
@@ -851,6 +872,7 @@
   }
   .card:hover { border-color: var(--text); }
   .card--recommend { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  .btn-staff--recommend { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }   /* 상담사 연결을 추천할 때 맨 아래 버튼 */
   .card--sent { background: var(--surface-soft); }
   .card:disabled { opacity: .4; cursor: default; }
   .card:disabled:hover { border-color: var(--border-strong); }
@@ -871,7 +893,7 @@
    ========================================================= */
 const MOCK = {
   counter: '창구 3번',
-  steps: ['첫 마디', '본인 확인', '대화', '마무리'],
+  steps: ['질문', '본인 확인', '대화', '마무리'],
   exampleVideo: ['어제', '카드', '잃어버리다'],
   firstWords: null, // 고객이 시작하기 전에는 비어 있음
   unknownWord: '알 수 없는 단어',
@@ -888,7 +910,7 @@ const MOCK = {
     { label: '돈 잘못 보냄',     pic: 'wrongSend', go: 'B5' },
     { label: '앱에서 송금 막힘', pic: 'appBlock',  scenario: 'S3', rec: 'S3-2', go: '06' },
     { label: '환전',             pic: 'exchange',  go: 'B5' },
-    { label: '적금 깨기',        pic: 'savings',   scenario: 'S5', rec: '공통-1', go: '06' },
+    { label: '적금 중도 해지',   pic: 'savings',   scenario: 'S5', rec: '공통-1', go: '06' },
     { label: '새 통장',          pic: 'newBook',   go: 'B5' },
   ],
   // 02에서 "인식되는" 예시 단어는 이 시나리오의 words를 씀 (실제 시나리오는 아래 규칙이 단어를 보고 정함)
@@ -900,9 +922,10 @@ const MOCK = {
     other:   { sentence: '문장 생성에 실패했어요',        todo: '무슨 일로 오셨는지' },
   },
   // id: 화면 이동 규칙에서 쓰는 이름 / label: 화면에 보이는 이름
+  // 창구에서 상담이 끝나는 마지막 화면(S1 마무리, S3 이체 완료) 제목 아래에 고정으로 보이는 인사
+  thanks: '이용해 주셔서 감사합니다.',
   commonCards: [
     { id: '공통-1', label: '신분증 요청', text: '신분증을 보여 주세요.' },
-    { id: '공통-2', label: '상담사 연결', text: '수어 상담사에게 연결할게요.' },
     { id: '공통-3', label: '송금 확인',   text: '지금 돈을 보내려는 건가요, 이미 보낸 돈에 문제가 있나요?' },
   ],
 
@@ -930,11 +953,12 @@ const MOCK = {
                staffSaid: '고객 태블릿의 카메라가 켜지지 않아요. 카메라 연결을 확인해 주세요.' },
   linkLost:  { title: '연결이 끊겼어요', sub: '말한 단어는 그대로 있어요. 다시 보내 주세요.', retry: '다시 보내기',
                staffSaid: '고객과 연결이 끊겼어요. 다시 보내기를 기다리고 있어요.' },
-  // B5·B6: 수어 상담사 연결 (공통-2 카드 문구와 같음)
+  // B5·B6: 수어 상담사 연결 (직원 화면 맨 아래 [수어 상담사 연결] 버튼)
   connect: {
     title: '수어 상담사에게 연결할게요.',
     signs: ['직원', '연결'],
-    yes: '연결할게요',
+    yes: '연결',
+    doneTitle: '상담이 끝났어요.',
     waitTitle: '수어 상담사와 연결하고 있어요',
     waitSub: '지금까지 말한 단어와 고른 값도 같이 보냈어요.',
     interpreter: '요청함',
@@ -951,7 +975,7 @@ const MOCK = {
     '1일 이체한도 초과': { signs: ['하루', '한도', '초과'], easy: '앱에서 하루에 보낼 수 있는 금액을 넘긴 것이에요.' },
     '금융거래한도계좌':  { signs: ['통장', '하루', '한도'], easy: '하루에 보내거나 찾을 수 있는 돈에 제한이 있는 통장이에요.' },
     '만기':             { signs: ['만기'],         easy: '적금에 처음 정해 둔 기간이 끝나는 날이에요.' },
-    '중도해지':         { signs: ['미리', '해지'], easy: '정해 둔 기간이 끝나기 전에 적금을 깨는 것이에요.' },
+    '중도 해지':        { signs: ['미리', '해지'], easy: '정해 둔 기간이 끝나기 전에 적금을 해지하는 것이에요.' },
     '출금 계좌':         { noVideo: true, signs: [], easy: '이번에 보낼 돈이 빠져나갈 내 통장이에요.' },
     '이체한도 변경':     { signs: ['한도', '바꾸다'],       easy: '한 번에 또는 하루에 보낼 수 있는 최대 금액을 바꾸는 것이에요.' },
   },
@@ -994,7 +1018,7 @@ function go(screen) {
   if (screen === '01' && state.screen !== '01') { resetConsult(); previewMode = false; }   // 시작 화면으로 돌아오면 직원 카드 '보냄' 표시·고객 값도 비움
   if (screen === '06' || screen === 'B2') state.wordsSent = true;   // 고객 말이 직원에게 도착함 → 이때부터 응답 카드를 누를 수 있음
   if (screen === '05' && state.screen === '04') applyClassification();
-  if (screen === 'S3-5w' || screen === 'S3-5') state.fixing = false;   // S3: 고친 값을 다시 보냈거나, 직원이 이체 정보 입력을 처음부터 다시 보냄
+  if (screen === 'S3-5w' || (screen === 'S3-5' && state.screen !== 'S3-6f')) state.fixing = false;   // 보낼 통장을 고치러 온 경우(S3-6f → S3-5)는 유지   // S3: 고친 값을 다시 보냈거나, 직원이 이체 정보 입력을 처음부터 다시 보냄
   if (screen === '07' && !SCREENS[state.screen].popup && state.screen !== '07') state.idChecked = false;
   const owner = ownerOf(screen);   // 어느 시나리오의 화면으로 들어가면 그 시나리오로 맞춤
   if (owner && owner !== state.scenario) state.scenario = owner;
@@ -1058,6 +1082,8 @@ function staffHead(status) {
    - groups: 응답 카드 묶음 [{ title, cards }] (기본: 공통 카드)
    - recommend: 지금 추천하는 카드 id / footer: 맨 아래 고정 버튼 */
 function staffPanel({ status, said, waiting = false, rows = null, groups = null, recommend = null, sent = [], extra = '', footer = '' }) {
+  // 상담사 연결은 카드가 아니라 맨 아래 [수어 상담사 연결] 버튼. 추천이면 그 버튼에 표시 (서버 분류가 옛 카드 id '공통-2'를 보내도 같음)
+  if (recommend === 'connect' || recommend === '공통-2') { footer = footer.replace('btn-staff"', 'btn-staff btn-staff--recommend"').replace('>수어 상담사 연결<', '>수어 상담사 연결 · 추천<'); recommend = null; }
   const lines = rows ?? [['고객이 말한 내용', said, false, waiting]];
   const sets = groups ?? [{ title: '공통 카드', cards: MOCK.commonCards }];
   const sentNow = state.sentCards.length || !previewMode ? state.sentCards : sent;   // 직원이 실제로 누른 카드 (주소로 화면만 열었을 때만 화면별 기본값)
@@ -1126,7 +1152,7 @@ function classify(words) {
   const has = w => words.includes(w);
   if (has('카드'))                    return { key: 'S1', recommend: '공통-1' };
   if (has('적금'))                    return { key: 'S5', recommend: '공통-1' };
-  if (has('잘못') && has('보내다'))   return { key: null, recommend: '공통-2', ...MOCK.unsure.mistake };
+  if (has('잘못') && has('보내다'))   return { key: null, recommend: 'connect', ...MOCK.unsure.mistake };
   if (has('보내다') && has('막히다')) return { key: 'S3', recommend: 'S3-2' };
   if (has('보내다'))                  return { key: null, recommend: '공통-3', ...MOCK.unsure.pay };
   return { key: null, recommend: null, ...MOCK.unsure.other };
@@ -1182,6 +1208,27 @@ const GUIDE_ICONS = {
   connect: `<circle cx="24" cy="22" r="8"/><path d="M8 50c1-10 7-16 16-16s15 6 16 16"/>
             <path d="M40 12h16a3 3 0 013 3v10a3 3 0 01-3 3h-6l-6 6v-6h-4a3 3 0 01-3-3V15a3 3 0 013-3z"/>`,
 };
+/* 수어 영상 칸: 서버가 준 영상이 있으면 재생(여러 단어면 차례로 이어서 반복), 없으면 지금까지의 자리 표시
+   signs: 보여 줄 수어 단어들 / ids: 먼저 찾아볼 열쇠(용어 이름 등) / ph: 영상이 없을 때 칸 안 내용 */
+function signVideoBox(signs, { ids = [], cls = 'ref-video', ph = '', tag = 'div', caption = true } = {}) {
+  const vids = signs.map(w => ({ w, v: findSignVideo(w, ids) })).filter(x => x.v);
+  if (!vids.length) return `<${tag} class="${cls}">${ph}</${tag}>`;
+  const seq = esc(JSON.stringify(vids.map(x => ({ w: x.w, url: videoUrl(x.v.url) }))));
+  const links = vids.filter(x => x.v.page).map(x => `<a href="${esc(x.v.page)}" target="_blank" rel="noopener">${esc(vids.length > 1 ? x.w : '사전에서 보기')}</a>`).join(' ');
+  return `<${tag} class="${cls} has-sign-video">
+      <video class="sign-video" muted playsinline autoplay data-seq="${seq}" aria-label="수어 영상: ${esc(vids.map(x => x.w).join(', '))}"></video>
+    </${tag}>${vids.length > 1 ? `
+    <span class="sign-video-word"></span>` : ''}${caption ? `
+    <p class="video-src">출처: ${esc(vids[0].v.source)}${links ? ` · ${links}` : ''}</p>` : ''}`;
+}
+/* 영상 여러 개(후보 보기)의 출처를 한 줄로: 버튼 밖에 두어 링크를 눌러도 후보가 골라지지 않게 */
+function signVideoSources(words) {
+  const vids = words.map(w => ({ w, v: findSignVideo(w) })).filter(x => x.v);
+  if (!vids.length) return '';
+  const links = vids.filter(x => x.v.page).map(x => `<a href="${esc(x.v.page)}" target="_blank" rel="noopener">${esc(x.w)}</a>`).join(' ');
+  return `<p class="video-src">출처: ${esc(vids[0].v.source)}${links ? ` · ${links}` : ''}</p>`;
+}
+
 /* A6 그림 버튼 그림: 안내 카드 그림(GUIDE_ICONS)과 같은 선 그림 (64×64, 선만, 글자색).
    모양을 맞춤: 큰 물건 하나 + 오른쪽 아래 작은 동그라미 표시(.badge, 뒤의 선을 가림) */
 const PIC_ICONS = {
@@ -1211,14 +1258,15 @@ const PIC_ICONS = {
   newBook:   `<rect x="10" y="5" width="30" height="44" rx="5"/><path d="M10 16h30"/><path d="M17 27h16M17 34h10"/>
               <circle class="badge" cx="47" cy="46" r="11"/><path d="M47 40.5v11M41.5 46h11"/>`,
 };
-const guideCard = ({ icon, title, signs = [], term = '', body, dense = false, tight = false }) => `
+const guideCard = ({ icon, title, sub = '', signs = [], term = '', body, dense = false, tight = false }) => `
   <section class="guide${dense ? ' guide--dense' : ''}${tight ? ' guide--tight' : ''}">
     <div class="guide-main">
       <div class="id-top">
         <div class="id-pic" role="img" aria-label="그림">
           <svg viewBox="0 0 64 64" aria-hidden="true">${GUIDE_ICONS[icon]}</svg>
         </div>
-        <h1 class="id-title">${esc(title)}</h1>
+        ${sub ? `<div class="id-head"><h1 class="id-title">${esc(title)}</h1><p class="id-sub">${esc(sub)}</p></div>`
+              : `<h1 class="id-title">${esc(title)}</h1>`}
       </div>
 
       ${signs.length ? `<div class="signs">
@@ -1236,7 +1284,7 @@ const guideCard = ({ icon, title, signs = [], term = '', body, dense = false, ti
   </section>`;
 
 /* 고객 화면 05·06: 보내는 중 / 보냄 (문구만 다름) */
-const sendingCustomer = (title, sub, { head = '첫 마디', label = '보낸 단어', text = null } = {}) => `
+const sendingCustomer = (title, sub, { head = '질문', label = '보낸 단어', text = null } = {}) => `
   ${customerHead(head)}
 
   <section class="progress" role="status" aria-live="polite">
@@ -1261,7 +1309,7 @@ const PLAY_ICON = `<svg class="play-icon" viewBox="0 0 24 24" aria-hidden="true"
 
 /* 04 / A1 고객 화면: 단어 확인. selected = 메뉴가 열린 단어 번호(없으면 04) */
 const wordsScreen = (selected = null) => `
-  ${customerHead('첫 마디')}
+  ${customerHead('질문')}
   <h1 class="title">이 단어가 맞나요?</h1>
 
   <div class="words">
@@ -1322,7 +1370,7 @@ SCENARIOS.S1 = (() => {
     todo: '정지 요청 여부 · 새 카드도 만들지',
   };
   const newCard = { signs: ['새롭다', '카드', '필요'], term: '재발급', yes: '예', no: '아니오', todo: '새 카드도 만들지' };
-  const end = { signs: ['카드', '직원', '전달'], term: '재발급', done: '알겠어요', more: '더 물어볼래요', todo: '없음' };
+  const end = { signs: ['카드', '직원', '전달'], term: '재발급', todo: '없음' };
 
   return {
     label: '카드 분실',
@@ -1404,18 +1452,19 @@ SCENARIOS.S1 = (() => {
         status: '고객 답 기다림', summary: { withChoice: true, stopped: true, todo: newCard.todo },
         recommend: 'S1-5', sent: ['공통-1', 'S1-3', 'S1-4'],
       },
+      // 마무리: [처음으로 돌아가기] [수어 상담사 연결]. 고객이 누르지 않고 떠나면 직원이 [상담 끝내기]로 시작 화면에 돌려놓음
       '11': {
-        head: '마무리', staffBtn: false, icon: 'card',
+        head: '마무리', ending: true, staffBtn: false, icon: 'card',
         // 새 카드를 원하면 S1-6 문구와 수어 안내, 원하지 않으면 S1-7 문구만(수어 안내 없음)
         title: () => state.wantsNewCard ? cards[3].text : cards[4].text,
+        sub: () => state.wantsNewCard ? MOCK.thanks : '',   // 새 카드가 필요 없을 때는 제목(S1-7)이 이미 감사 인사
         signs: () => state.wantsNewCard ? end.signs : [],
         term: () => state.wantsNewCard ? end.term : '',
-        body: () => `<div class="choices choices--3">
-               <button class="choice choice--primary" data-go="01">${esc(end.done)}</button>
-               <button class="choice" data-go="02">${esc(end.more)}</button>
-               <button class="choice" data-go="B5">수어 상담사 연결</button>
-             </div>`,
-        status: '상담 중', summary: { withChoice: true, stopped: true, newCard: true, todo: end.todo },
+        body: `<div class="choices">
+                 <button class="choice choice--primary" data-go="01">처음으로 돌아가기</button>
+                 <button class="choice" data-go="B5">수어 상담사 연결</button>
+               </div>`,
+        status: '상담 마무리', summary: { withChoice: true, stopped: true, newCard: true, todo: end.todo },
         sent: () => ['공통-1', 'S1-3', 'S1-4', 'S1-5', state.wantsNewCard ? 'S1-6' : 'S1-7'],
       },
     },
@@ -1430,7 +1479,7 @@ const fmtMoney = d => d ? Number(d).toLocaleString('en-US') : '';
 
 /* S3 이체한도(창구 이체): 앱 한도에 걸린 고객이 창구에서 돈을 보냄
    흐름: 첫 마디 → S3-2 앱 안내 확인 → S3-3 여기서 보낼지 → 신분증(07) → S3-5 이체 정보 입력(통장 → 은행 → 계좌번호·금액)
-         → (한도제한계좌 + 한도 초과면 창구 한도 안내) → S3-6 이체 정보 확인 → S3-7 직원에게 전달
+         → (한도제한계좌 + 한도 초과면 창구 한도 안내) → S3-6 이체 정보 확인 → S3-7 이체 완료
    수어로 답하기(C1)는 쓰지 않음: 답은 모두 버튼과 숫자 입력 */
 SCENARIOS.S3 = (() => {
   const limitText = `${COUNTER_LIMIT / 10000}만원`;   // 화면에 보이는 한도 (예: 300만원)
@@ -1440,7 +1489,7 @@ SCENARIOS.S3 = (() => {
     { id: 'S3-5',   label: '이체 정보 입력',   text: '보낼 통장과 받는 은행을 골라 주세요. 받는 분 계좌번호와 금액을 입력해 주세요.' },
     { id: 'S3-한도', label: '창구 한도 안내',   text: `이 통장은 여기서 하루에 ${limitText}까지 보낼 수 있어요.` },
     { id: 'S3-6',   label: '이체 정보 확인',   text: '받는 분 이름과 보낼 금액이 맞나요?' },
-    { id: 'S3-7',   label: '직원에게 전달',    text: '확인한 정보를 직원에게 전달했어요. 잠시 기다려 주세요.' },
+    { id: 'S3-7',   label: '이체 완료',        text: '이체가 되었어요.' },
   ];
   // 고객 통장 (본인 확인 뒤 서버가 보내 줌). type은 직원 화면에만 보이고 고객에게는 묻지도 보여 주지도 않음
   const accounts = [
@@ -1512,7 +1561,7 @@ SCENARIOS.S3 = (() => {
     },
     steps: {
       'S3-2': {
-        head: '첫 마디', icon: 'phone', title: cards[0].text, signs: app.signs, term: '',
+        head: '질문', icon: 'phone', title: cards[0].text, signs: app.signs, term: '',
         body: `<div class="todo">
                  <p class="todo-label">고객이 할 일</p>
                  <p class="todo-text">${esc(app.todo)}</p>
@@ -1520,7 +1569,7 @@ SCENARIOS.S3 = (() => {
         status: '상담 중', summary: {}, recommend: 'S3-3', sent: ['S3-2'],
       },
       'S3-3': {
-        head: '첫 마디', icon: 'money', title: cards[1].text, signs: ['여기', '보내다'], term: '1일 이체한도 초과',
+        head: '질문', icon: 'money', title: cards[1].text, signs: ['여기', '보내다'], term: '1일 이체한도 초과',
         body: `<div class="choices">
                  <button class="choice choice--primary" data-go="S3-3w" data-here-button>${esc(yes)}</button>
                  <button class="choice" data-go="01" data-here-no>아니오</button>
@@ -1529,7 +1578,7 @@ SCENARIOS.S3 = (() => {
       },
       // 고객이 답을 보낸 뒤 기다리는 화면 (직원이 신분증 요청을 보내면 07로)
       'S3-3w': {
-        customer: () => sendingCustomer('직원에게 보냈어요', '잠시만 기다려 주세요.', { head: '첫 마디', label: '보낸 답', text: yes }),
+        customer: () => sendingCustomer('직원에게 보냈어요', '잠시만 기다려 주세요.', { head: '질문', label: '보낸 답', text: yes }),
         status: '고객 답 도착', summary: { withChoice: true, todo: '신분증 확인' },
         recommend: '공통-1', sent: ['S3-2', 'S3-3'],
       },
@@ -1538,7 +1587,7 @@ SCENARIOS.S3 = (() => {
         head: '대화', icon: 'passbook', title: '보낼 통장을 골라 주세요.', signs: ['통장'], term: '출금 계좌', dense: true,
         body: () => `<div class="card-tiles">
                  ${accounts.map(a => `
-                   <button class="card-tile" data-go="S3-5b" data-account="${esc(a.id)}">
+                   <button class="card-tile" data-go="${state.fixing && state.bank && state.accNo && state.amount ? 'S3-5w' : 'S3-5b'}" data-account="${esc(a.id)}">
                      <span class="card-tile-top">${esc(a.name)}</span>
                      <span class="card-tile-num">··${esc(a.last)}</span>
                    </button>`).join('')}
@@ -1622,7 +1671,8 @@ SCENARIOS.S3 = (() => {
       // 아니요를 누르면: 고칠 곳 고르기 (고친 값은 다시 직원에게 가고, 한도 확인부터 다시 함)
       'S3-6f': {
         head: '대화', icon: 'money', title: '어떤 걸 고칠까요?', signs: [], term: '',
-        body: `<div class="choices choices--3">
+        body: `<div class="choices">
+                 <button class="choice" data-go="S3-5" data-fix-start>보낼 통장</button>
                  <button class="choice" data-go="S3-5b" data-fix-start>받는 은행</button>
                  <button class="choice" data-go="S3-5c" data-fix-start data-clear="accNo">계좌번호</button>
                  <button class="choice" data-go="S3-5c" data-fix-start data-clear="amount">금액</button>
@@ -1630,35 +1680,33 @@ SCENARIOS.S3 = (() => {
         status: '고객이 고칠 곳을 고르는 중', summary: { withChoice: true, todo: '고칠 곳' },
         sent: ['S3-2', 'S3-3', '공통-1', 'S3-5', 'S3-6'], extra: accountsBox,
       },
-      // [네, 맞아요]를 보낸 뒤 기다리는 화면 (직원이 "직원에게 전달" 카드를 보내면 다음 화면)
+      // [네, 맞아요]를 보낸 뒤 기다리는 화면 (직원이 이체를 하고 "이체 완료" 카드를 보내면 다음 화면)
       'S3-6w': {
         customer: () => sendingCustomer('직원에게 보냈어요', '잠시만 기다려 주세요.', { head: '대화', label: '보낸 답', text: '네, 맞아요' }),
         status: '고객 답 도착', summary: { withChoice: true, todo: '없음' },
         recommend: 'S3-7', sent: ['S3-2', 'S3-3', '공통-1', 'S3-5', 'S3-6'], extra: accountsBox,
       },
-      // 마무리: S1의 11번과 같은 버튼 세 개
+      // 마무리: 이체 완료. [처음으로 돌아가기] [수어 상담사 연결]. 고객이 누르지 않고 떠나면 직원이 [상담 끝내기]
       'S3-7': {
-        head: '마무리', staffBtn: false, icon: 'money', title: cards[5].text, signs: ['직원', '전달', '기다리다'], term: '',
-        body: `<div class="choices choices--3">
-                 <button class="choice choice--primary" data-go="01">알겠어요</button>
-                 <button class="choice" data-go="02">더 물어볼래요</button>
+        head: '마무리', ending: true, staffBtn: false, icon: 'money', title: cards[5].text, sub: MOCK.thanks, signs: ['돈', '보내다'], term: '',
+        body: `<div class="choices">
+                 <button class="choice choice--primary" data-go="01">처음으로 돌아가기</button>
                  <button class="choice" data-go="B5">수어 상담사 연결</button>
                </div>`,
-        status: '상담 중', summary: { withChoice: true, todo: '없음' },
+        status: '상담 마무리', summary: { withChoice: true, todo: '없음' },
         sent: ['S3-2', 'S3-3', '공통-1', 'S3-5', 'S3-6', 'S3-7'],
       },
     },
   };
 })();
 
-/* S5 적금 깨기: 급하게 돈이 필요한 고객이 적금을 깨기 전에 받을 돈을 보고, 방법을 고른 뒤 수어 상담사에게 넘어감
-   흐름: 첫 마디 → 신분증(07) → S5-3 적금 고르기 → S5-5 받을 돈 보기 → S5-6 상담사에게 넘기기
+/* S5 적금 중도 해지: 급하게 돈이 필요한 고객이 중도 해지 전에 받을 돈을 보고, 방법을 고른 뒤 수어 상담사에게 넘어감
+   흐름: 질문 → 신분증(07) → S5-3 적금 고르기 → S5-5 받을 돈 보기 → (고객이 방법을 고르면) 직원이 맨 아래 [수어 상담사 연결] → B6
    실제 해지·대출은 사람이 하므로 화면은 고른 값을 넘기는 데까지 */
 SCENARIOS.S5 = (() => {
   const cards = [
     { id: 'S5-3', label: '적금 고르기',      text: '어느 적금인가요?' },
-    { id: 'S5-5', label: '받을 돈 보기',     text: '지금 깨면 이자를 덜 받을 수 있어요.' },
-    { id: 'S5-6', label: '상담사에게 넘기기', text: '적금을 깨거나 방법을 비교하고 싶으시면 수어 상담사에게 연결할게요.' },
+    { id: 'S5-5', label: '받을 돈 보기',     text: '지금 중도 해지하면 이자를 덜 받을 수 있어요.' },
   ];
   // 고객 적금 (본인 확인 뒤 서버가 보내 줌). 지금 깨면 받는 돈 = 넣은 돈 + 이자
   const savings = [
@@ -1675,7 +1723,7 @@ SCENARIOS.S5 = (() => {
     </section>`;
 
   return {
-    label: '적금 깨기',
+    label: '적금 중도 해지',
     groupTitle: 'S5 추천 카드',
     // 06: 서버(LLM)가 만들어 보내 주는 값
     llmSentence: '급하게 돈이 필요해요. 적금을 해지하고 싶어요.',
@@ -1685,16 +1733,14 @@ SCENARIOS.S5 = (() => {
     cards,
     idNext: 'S5-3',             // 본인 확인 뒤 직원이 보낼 카드
     idSent: ['공통-1'],
-    endScreen: 'S5-6',          // 마무리 화면
-    cardTargets: { 'S5-3': 'S5-3', 'S5-5': 'S5-5', 'S5-6': 'S5-6' },
+    // 마무리는 수어 상담사 연결(B6): 직원이 맨 아래 [수어 상담사 연결]을 누름. B6 [상담 마무리] → B7 감사 인사 → [처음으로 돌아가기]·직원 [상담 끝내기]로 새 상담
+    cardTargets: { 'S5-3': 'S5-3', 'S5-5': 'S5-5' },
     cardReady: {
       'S5-5': () => !!state.savings,   // 고객이 적금을 골라야 보낼 수 있음
-      'S5-6': () => !!state.method,    // 고객이 방법을 골라야 보낼 수 있음
     },
     rules: {
       '07':    { 'S5-3': 'S5-3' },
       'S5-3w': { 'S5-5': 'S5-5' },
-      'S5-5w': { 'S5-6': 'S5-6' },
     },
     // 직원 화면 "버튼·키패드 값" 줄
     choiceText: () => {
@@ -1732,14 +1778,14 @@ SCENARIOS.S5 = (() => {
         recommend: 'S5-5', sent: ['공통-1', 'S5-3'], extra: savingsBox,
       },
       'S5-5': {
-        head: '대화', icon: 'money', title: cards[1].text, signs: ['이자', '줄다'], term: '중도해지', dense: true, tight: true,
+        head: '대화', icon: 'money', title: cards[1].text, signs: ['이자', '줄다'], term: '중도 해지', dense: true, tight: true,
         body: () => {
           const sv = picked() ?? savings[0];
           return `<div class="entry">
                  <div class="amounts">
                    <p class="amt-row"><span>넣은 돈</span><span>${won(sv.paid)}</span></p>
                    <p class="amt-row"><span>이자</span><span>${won(sv.interest)}</span></p>
-                   <p class="amt-total"><span class="amt-label">지금 깨면 받는 돈<em class="amt-tag">예상</em></span><span class="amt-big">${won(sv.paid + sv.interest)}</span></p>
+                   <p class="amt-total"><span class="amt-label">중도 해지하면 받는 돈<em class="amt-tag">예상</em></span><span class="amt-big">${won(sv.paid + sv.interest)}</span></p>
                  </div>
                  <div class="choices choices--3">
                    ${methods.map(m => `<button class="choice" data-go="S5-5w" data-method="${esc(m)}">${esc(m)}</button>`).join('')}
@@ -1751,23 +1797,16 @@ SCENARIOS.S5 = (() => {
       },
       'S5-5w': {
         customer: () => sendingCustomer('직원에게 보냈어요', '잠시만 기다려 주세요.', { head: '대화', label: '보낸 선택', text: state.method }),
-        status: '고객 답 도착', summary: { withChoice: true, todo: '수어 상담사 연결할지' },
-        recommend: 'S5-6', sent: ['공통-1', 'S5-3', 'S5-5'], extra: savingsBox,
-      },
-      'S5-6': {
-        head: '마무리', icon: 'connect', title: cards[2].text, signs: ['직원', '연결'], term: '',
-        body: `<div class="choices">
-                 <button class="choice choice--primary" data-go="B6">연결할게요</button>
-                 <button class="choice" data-go="01">알겠어요</button>
-               </div>`,
-        status: '상담 중', summary: { withChoice: true, todo: '수어 상담사 연결할지' },
-        sent: ['공통-1', 'S5-3', 'S5-5', 'S5-6'], extra: savingsBox,
+        status: '고객 답 도착', summary: { withChoice: true, todo: '수어 상담사에게 넘기기' },
+        recommend: 'connect', sent: ['공통-1', 'S5-3', 'S5-5'], extra: savingsBox,   // 직원은 맨 아래 [수어 상담사 연결]로 넘김
       },
     },
   };
 })();
 
 const STAFF_CONNECT = `<button class="btn-secondary btn-staff" data-go="B6">수어 상담사 연결</button>`;
+/* 마무리 화면 직원 버튼: 고객은 버튼 없이 마무리 화면을 보고 떠남 → 직원이 [상담 끝내기]로 시작 화면에 돌려놓음 */
+const STAFF_END = `<div class="staff-foot">${STAFF_CONNECT}<button class="btn-secondary btn-staff" data-go="01">상담 끝내기</button></div>`;
 
 /* steps에 적힌 대로 안내 화면(고객 + 직원)을 만들어 SCREENS에 넣음 */
 function buildScenarioScreens() {
@@ -1776,7 +1815,7 @@ function buildScenarioScreens() {
       SCREENS[id] = {
         customer: st.customer ?? (() => `
           ${customerHead(st.head, { staffBtn: st.staffBtn !== false })}
-          ${guideCard({ icon: st.icon, title: val(st.title), signs: val(st.signs) ?? [], term: val(st.term) ?? '', body: val(st.body), dense: st.dense, tight: st.tight })}
+          ${guideCard({ icon: st.icon, title: val(st.title), sub: val(st.sub) ?? '', signs: val(st.signs) ?? [], term: val(st.term) ?? '', body: val(st.body), dense: st.dense, tight: st.tight })}
         `),
         staff: () => staffPanel({
           status: st.status,
@@ -1785,7 +1824,7 @@ function buildScenarioScreens() {
           recommend: val(st.recommend),
           sent: val(st.sent),
           extra: st.extra ? st.extra() : '',
-          footer: STAFF_CONNECT,
+          footer: st.ending ? STAFF_END : STAFF_CONNECT,
         }),
         mount: st.mount,
       };
@@ -1797,7 +1836,7 @@ function buildScenarioScreens() {
 const SCREENS = {
   '01': {
     customer: () => `
-      ${customerHead('첫 마디')}
+      ${customerHead('질문')}
       <h1 class="title">무슨 일로 오셨나요? 수어로 알려 주세요</h1>
 
       <div class="video" role="img" aria-label="예시 영상: ${MOCK.exampleVideo.join(', ')}">
@@ -1828,7 +1867,7 @@ const SCREENS = {
 
   '02': {
     customer: () => `
-      ${customerHead('첫 마디')}
+      ${customerHead('질문')}
       <h1 class="title">무슨 일로 오셨나요? 수어로 알려 주세요</h1>
       <p class="subtitle${state.failCount ? ' subtitle--retry' : ''}">${state.failCount ? esc(MOCK.failNotes[Math.min(state.failCount, MOCK.failNotes.length - 1)]) : '팔 길이만큼 떨어져 주세요 · 얼굴 앞이 밝게'}</p>
 
@@ -1855,7 +1894,7 @@ const SCREENS = {
 
   '03': {
     customer: () => `
-      ${customerHead('첫 마디')}
+      ${customerHead('질문')}
       <h1 class="title">무슨 일로 오셨나요? 수어로 알려 주세요</h1>
 
       <div class="cam" role="img" aria-label="웹캠 영역">
@@ -1936,19 +1975,40 @@ const SCREENS = {
           ${(scn()?.connectInfo?.() ?? []).map(t => `<p class="box-text">${esc(t)}</p>`).join('')}
         </section>
       </div>
+      <button class="btn-secondary btn-staff" data-go="B7">상담 마무리</button>`,
+  },
+
+  /* B7: 수어 상담사와 상담을 마침 — S1·S3 마무리 화면과 같은 감사 인사로 끝냄 */
+  'B7': {
+    customer: () => `
+      ${customerHead('마무리', { staffBtn: false })}
+      ${guideCard({
+        icon: 'connect', title: MOCK.connect.doneTitle, sub: MOCK.thanks,
+        body: `<div class="choices choices--one">
+                 <button class="choice choice--primary" data-go="01">처음으로 돌아가기</button>
+               </div>`,
+      })}`,
+    staff: () => `
+      ${staffHead('상담 마무리')}
+      <div class="staff-body">
+        <section class="box">
+          <p class="box-sub">상담 결과</p>
+          <p class="box-text">수어 상담사와 상담을 마쳤어요. 고객이 떠나면 [상담 끝내기]를 눌러 주세요.</p>
+        </section>
+      </div>
       <button class="btn-secondary btn-staff" data-go="01">상담 끝내기</button>`,
   },
 
   /* A6: 수어를 연달아 못 알아들었을 때 그림 버튼으로 바꾸기 (02·03에서 넘어옴) */
   'A6': {
     customer: () => `
-      ${customerHead('첫 마디')}
-      <h1 class="title">수어로 알아듣기 어려워요. 그림으로 골라 주세요.</h1>
+      ${customerHead('질문')}
+      <h1 class="title"><span class="nowrap">수어로 알아듣기 어려워요.</span> <span class="nowrap">그림으로 골라 주세요.</span></h1>
       <div class="pic-tiles">
         ${MOCK.pictureChoices.map(t => `
           <button class="pic-tile" data-go="${SCREENS[t.go] ? t.go : '07'}" data-picked="${esc(t.label)}"${t.scenario ? ` data-scenario="${t.scenario}"` : ''}${t.rec ? ` data-rec="${esc(t.rec)}"` : ''}>
             <span class="pic-slot" aria-hidden="true"><svg viewBox="0 0 64 64">${PIC_ICONS[t.pic] ?? ''}</svg></span>
-            <span class="pic-name">${esc(t.label)}</span>
+            <span class="pic-name">${esc(t.label).replace('중도 해지', '<span class="nowrap">중도 해지</span>')}</span>
           </button>`).join('')}
       </div>
     `,
@@ -1965,7 +2025,7 @@ const SCREENS = {
       const t = MOCK.terms[state.term];
       return `
       <h2 class="sheet-title">${esc(state.term)}</h2>
-      ${t.noVideo
+      ${termHasNoVideo(state.term)
         ? `<div class="alert" role="status">
              ${ALERT_ICON}
              <div>
@@ -1973,7 +2033,7 @@ const SCREENS = {
                <p class="alert-sub">아래 쉬운 설명을 봐 주세요.</p>
              </div>
            </div>`
-        : `<div class="ref-video"><span>[ 핵심 수어: ${t.signs.map(esc).join(' + ')} ]<br>${PLAY_ICON}</span></div>`}
+        : signVideoBox(t.signs, { ids: [state.term], ph: `<span>[ 핵심 수어: ${t.signs.map(esc).join(' + ')} ]<br>${PLAY_ICON}</span>` })}
       <div class="term-easy">
         <p class="term-easy-label">쉬운 설명</p>
         <p class="term-easy-text">${esc(t.easy)}</p>
@@ -1988,7 +2048,7 @@ const SCREENS = {
     back: () => state.videoFrom,
     sheet: () => `
       <h2 class="sheet-title">‘${esc(state.videoWord)}’ 수어</h2>
-      <div class="ref-video"><span>[ 수어 영상: ${esc(state.videoWord)} ]<br>${PLAY_ICON}</span></div>
+      ${signVideoBox([state.videoWord], { ph: `<span>[ 수어 영상: ${esc(state.videoWord)} ]<br>${PLAY_ICON}</span>` })}
       <button class="btn-primary" data-close>닫기</button>`,
   },
 
@@ -1999,7 +2059,7 @@ const SCREENS = {
     back: 'A1',   // 닫으면 카드 메뉴(영상·후보 보기·단어 삭제)로 돌아감
     sheet: () => `
       <h2 class="sheet-title">‘${esc(captured[state.wordIndex])}’ 기준 수어</h2>
-      <div class="ref-video"><span>[ ${esc(MOCK.refVideoLabel)} ]</span></div>
+      ${signVideoBox([captured[state.wordIndex]].filter(Boolean), { ph: `<span>[ ${esc(MOCK.refVideoLabel)} ]</span>` })}
       <button class="btn-primary" data-close>닫기</button>`,
   },
 
@@ -2050,17 +2110,26 @@ const SCREENS = {
       <div class="cand-grid">
         ${list.map((c, i) => `
           <button class="cand" data-go="04"${unsure || i ? ` data-pick="${esc(c)}"` : ''}>
-            <span class="cand-video"><span>[ ${esc(c)} ]<br>기준 수어 영상 ${PLAY_ICON}</span></span>
+            ${signVideoBox([c], { cls: 'cand-video', tag: 'span', caption: false, ph: `<span>[ ${esc(c)} ]<br>기준 수어 영상 ${PLAY_ICON}</span>` })}
             <span class="cand-cap"><b>${esc(c)}</b>${unsure || i ? `${i + 1}등 후보` : '지금 단어'}</span>
           </button>`).join('')}
       </div>
-      <div class="sheet-btns">
+      ${signVideoSources(list)}
+      ${unsure
+        // 애매한 단어: 단어 메뉴(A1) 없이 바로 열려서 [단어 삭제]가 없음 → 알 수 없는 단어 팝업(A4)과 같은 버튼 세 개
+        ? `<div class="sheet-btns sheet-btns--3">
+        <button class="menu-btn" data-go="04" data-delete-word>
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>지우기</button>
+        <button class="menu-btn" data-go="04">그대로 보내기</button>
+        <button class="menu-btn menu-btn--primary" data-go="A5" data-slot="${state.wordIndex}" data-slot-mode="replace">다시 하기</button>
+      </div>`
+        : `<div class="sheet-btns">
         <button class="menu-btn menu-btn--2line" data-go="A5" data-delete-word data-slot="${state.wordIndex}">
           <span>모두 아니에요</span>
           <small>(<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg> 지우고 + 로 다시 찍기)</small>
         </button>
         <button class="menu-btn" data-close>닫기</button>
-      </div>`;
+      </div>`}`;
     },
   },
 
@@ -2081,8 +2150,8 @@ const SCREENS = {
 
   '06': {
     customer: () => state.picked
-      ? sendingCustomer('직원에게 보냈어요', '직원이 내 상황을 미리 보고 있어요.', { label: '고른 그림', text: state.picked })
-      : sendingCustomer('직원에게 보냈어요', '직원이 내 상황을 미리 보고 있어요.'),
+      ? sendingCustomer('직원에게 보냈어요', '잠시만 기다려 주세요.', { label: '고른 그림', text: state.picked })
+      : sendingCustomer('직원에게 보냈어요', '잠시만 기다려 주세요.'),
     staff: () => staffPanel({
       status: '상담 중',
       rows: summaryRows(),
@@ -2095,7 +2164,7 @@ const SCREENS = {
   /* B2: 문장 생성 실패 — 고객 화면은 06과 똑같고(고객은 실패를 모름), 직원 화면만 "LLM 문장"이 실패 문구로 바뀜.
      카드 추천과 "아직 확인할 것"은 인식된 단어를 보고 정한 시나리오 기준(없으면 공통 카드만) */
   'B2': {
-    customer: () => sendingCustomer('직원에게 보냈어요', '직원이 내 상황을 미리 보고 있어요.'),
+    customer: () => sendingCustomer('직원에게 보냈어요', '잠시만 기다려 주세요.'),
     staff: () => staffPanel({
       status: '상담 중',
       rows: summaryRows({ llmFailed: true }),
@@ -2163,7 +2232,7 @@ SCREENS['C1'] = {
 /* B4: 용건 확인(공통-3) — 직원이 "지금 돈을 보내려는 건가요, 이미 보낸 돈에 문제가 있나요?"를 보냄 */
 SCREENS['B4'] = {
   customer: () => `
-    ${customerHead('첫 마디')}
+    ${customerHead('질문')}
     ${guideCard({
       icon: 'money',
       title: MOCK.commonCards[2].text,
@@ -2203,7 +2272,7 @@ SCREENS['B4w'] = {
 /* B1: 카메라가 켜지지 않을 때 (02·C1 등 카메라를 쓰는 화면에서 서버/브라우저가 알려 줌) */
 SCREENS['B1'] = {
   customer: () => `
-    ${customerHead('첫 마디')}
+    ${customerHead('질문')}
     <div class="cam cam--off" role="img" aria-label="웹캠 영역 (꺼짐)">
       <div class="cam-frame">[ 웹캠 영역 (꺼짐) ]</div>
     </div>
@@ -2224,7 +2293,7 @@ SCREENS['B1'] = {
 /* B3: 직원에게 보내다 연결이 끊겼을 때 (05에서 서버가 알려 줌). 말한 단어는 그대로 남아 있음 */
 SCREENS['B3'] = {
   customer: () => `
-    ${customerHead('첫 마디')}
+    ${customerHead('질문')}
     <div class="alert alert--spaced" role="alert">
       ${ALERT_ICON}
       <div>
@@ -2262,7 +2331,7 @@ SCREENS['B3'] = {
      · 카메라에서 몸이 잘리거나 안 보임(어깨·팔꿈치·손목·손) → 02, A5 (setPoseHint에 부분 이름을 넘김)
    화면이 서버로 보내야 할 신호:
      · 다시 하기(마지막 단어 지우기), 다 말했어요, 다 맞아요(보내기), 직원 연결 …
-     · 고객이 [수어 상담사 연결]로 연결을 확정함(B5 [연결할게요], S5-6 [연결할게요]) → handoff
+     · 고객이 [수어 상담사 연결]로 연결을 확정함(B5 [연결]) → handoff
      · 그림 버튼 화면(A6)에서 용건을 고름 → intent {value, text}
    ========================================================= */
 /* [다 말했어요](done)에 대한 서버 답 흉내 (messages.md v0.9 "알아듣지 못했을 때")
@@ -2289,7 +2358,8 @@ function mockDoneResult() {
          A5 넣기·그만두기 뒤 서버 목록 맞추기, state.words로 단어 화면 다시 그리기
    카드 답: 고객 카드 버튼 → card_answer (CARD_ANSWERS 표. 서버가 그 카드를 기다릴 때만)
    처음으로: 시작 화면(01)으로 돌아가면 POST /reset
-   아직 연결하지 않은 것: card 내용으로 고객 화면 그리기, /card-resources
+   수어 영상: GET /card-resources 의 videos → 수어 버튼(V1)·기준 수어(A2)·후보 보기(A3)·뜻 보기(A7) 영상 칸 (아래 "수어 영상")
+   아직 연결하지 않은 것: card 내용으로 고객 화면 그리기, /card-resources 의 용어 사전(terms)
    ========================================================= */
 /* 서버가 보여 주는 주소(http://…/ui, /index.html)로 열면 그 서버에 자동으로 연결. ?server=off 면 연결하지 않음 */
 const SERVER = (() => {
@@ -2341,23 +2411,20 @@ const CARD_ANSWERS = [
   ['09',    '[data-stop-no]',                  'decision_confirmation', 'no'],
   ['10',    '[data-new-card="yes"]',           'S1-5', 'a'],
   ['10',    '[data-new-card="no"]',            'S1-5', 'b'],
-  ['11',    b => state.wantsNewCard && b.matches('[data-go="01"], [data-go="02"]'), 'S1-6', 'ok'],
-  ['11',    b => !state.wantsNewCard && b.matches('[data-go="01"]'), 'S1-7', 'ok'],
-  ['11',    b => !state.wantsNewCard && b.matches('[data-go="02"]'), 'S1-7', 'more'],
   ['S3-3',  '[data-here-button]',              'S3-3', 'a'],
   ['S3-3',  '[data-here-no]',                  'S3-3', 'b'],    // [아니오] → 홈
   ['S3-5c', '[data-go="S3-5w"]',               'S3-5', 'ok'],   // [다 입력했어요]
   ['S3-한도', '[data-go="S3-5c"]',             'S3-한도', 'a'],
   ['S3-한도', '[data-go="B5"]',                'S3-한도', 'b'],
+  ['11',    b => state.wantsNewCard && b.matches('[data-go="01"]'), 'S1-6', 'ok'],    // [처음으로 돌아가기]
+  ['11',    b => !state.wantsNewCard && b.matches('[data-go="01"]'), 'S1-7', 'ok'],
+  ['S3-7',  '[data-go="01"]',                  'S3-7', 'ok'],    // [처음으로 돌아가기]
   ['S3-6',  '[data-confirm-yes]',              'S3-6', 'yes'],
   ['S3-6',  '[data-go="S3-6f"]',               'S3-6', 'no'],
-  ['S3-7',  '[data-go="01"], [data-go="02"]',  'S3-7', 'ok'],
   ['S5-3',  '[data-savings]',                  'S5-3', 'ok'],
   ['S5-5',  '[data-method="적금 전부 찾기"]',        'S5-5', 'd'],
   ['S5-5',  '[data-method="적금 일부만 찾기"]',        'S5-5', 'a'],
   ['S5-5',  '[data-method="적금은 그대로 두고 돈 빌리기"]',  'S5-5', 'b'],
-  ['S5-6',  '[data-go="B6"]',                  'S5-6', 'a'],    // [연결할게요] (이어서 handoff도 감)
-  ['S5-6',  '[data-go="01"]',                  'S5-6', 'b'],    // [알겠어요]
   ['B4',    '[data-money-choice="now"]',       '공통-3', 'a'],
   ['B4',    hasText('이미 보낸 돈에 문제가 있어요'), '공통-3', 'b'],
   ['B4',    hasText('둘 다 아니에요'),             '공통-3', 'c'],
@@ -2375,13 +2442,66 @@ function sendCardAnswer(btn) {
   sendToServer({ type: 'card_answer', card_id, answer });
 }
 
+/* 서버 http 주소 (웹소켓 주소와 같은 곳) */
+const httpBase = () => (SERVER.startsWith('ws') ? SERVER.replace(/^ws/, 'http') : `http://${SERVER}`).replace(/\/$/, '');
+
+/* 수어 영상: GET /card-resources 의 videos[id][수어 단어] = { url, local, source, page, license } (messages.md v0.11 "수어 영상")
+   - 서버 주소(/ui)로 열었을 때만 받음 (파일로 연 화면은 서버에 CORS가 없어 못 받음 → 지금처럼 자리 표시)
+   - local: true 면 서버가 받아 둔 파일(/sign-videos/…, 인터넷 없어도 됨) */
+const signVideos = { map: null, notice: null };   // map이 null = 아직 못 받음(가짜 신호 모드 포함)
+function findSignVideo(word, ids = []) {
+  const m = signVideos.map;
+  if (!m || !word) return null;
+  for (const id of [...ids, word]) if (m[id]?.[word]) return m[id][word];
+  for (const slot of Object.values(m)) if (slot[word]) return slot[word];   // 다른 카드·용어에 있는 같은 단어
+  return null;
+}
+const videoUrl = u => (LIVE && u.startsWith('/') ? httpBase() + u : u);
+/* 용어 풀이(A7)에 영상이 없는지: 영상 목록을 받았으면 그걸로, 못 받았으면 MOCK의 noVideo 표시대로 */
+function termHasNoVideo(term) {
+  const t = MOCK.terms[term];
+  if (!signVideos.map) return !!t.noVideo;
+  return !t.signs.some(w => findSignVideo(w, [term]));
+}
+async function loadSignVideos() {
+  if (!LIVE) return;
+  try {
+    const res = await fetch(`${httpBase()}/card-resources`);
+    const data = await res.json();
+    signVideos.map = data.videos ?? {};
+    signVideos.notice = data.video_notice ?? null;
+    console.info('[수어 영상]', Object.keys(signVideos.map).length, '개 항목');
+    if (document.querySelector('.ref-video, .cand-video')) render();   // 영상 칸이 떠 있으면 다시 그림
+  } catch (err) {
+    console.warn('[수어 영상] /card-resources 를 받지 못함 (파일로 열었으면 서버 주소 /ui 로 열어 주세요)', err);
+  }
+}
+/* 그린 뒤: 영상 칸마다 단어를 차례로 이어서 재생하고, 끝나면 처음부터 반복 */
+function mountSignVideos() {
+  document.querySelectorAll('video.sign-video[data-seq]').forEach(v => {
+    const seq = JSON.parse(v.dataset.seq);
+    const next = v.parentElement.nextElementSibling;   // 영상 칸 바로 아래의 "지금 나오는 단어"
+    const tag = next?.classList.contains('sign-video-word') ? next : null;
+    let i = 0;
+    const play = () => {
+      v.src = seq[i].url;
+      if (tag) tag.textContent = seq[i].w;
+      v.play().catch(() => {});
+    };
+    if (seq.length === 1) v.loop = true;
+    else v.addEventListener('ended', () => { i = (i + 1) % seq.length; play(); });
+    v.addEventListener('error', () => console.warn('[수어 영상] 재생 실패', seq[i].url));
+    play();
+  });
+}
+
 /* 서버를 처음 상태로 (POST /reset). 마무리 화면의 [알겠어요]·직원 [상담 끝내기] 등으로 시작 화면에 돌아갈 때.
    파일로 연 화면(file://)이라 응답은 읽지 않음(no-cors). 서버가 두 패널에 새 state(WAITING)를 보내 줌.
    바로 앞에 보낸 card_answer가 먼저 처리되도록 조금 기다렸다가 부름 */
 function resetServer() {
   if (!LIVE) { console.info('[서버로] POST /reset'); return; }
   server.summary = null; server.card = null; server.lastAnswer = null;
-  const base = (SERVER.startsWith('ws') ? SERVER.replace(/^ws/, 'http') : `http://${SERVER}`).replace(/\/$/, '');
+  const base = httpBase();
   setTimeout(() => fetch(`${base}/reset`, { method: 'POST', mode: 'no-cors' })
     .catch(err => console.warn('[서버] 처음으로 되돌리지 못함', err)), 300);
 }
@@ -2897,6 +3017,7 @@ function render() {
     $staff.innerHTML = s.staff();
   }
   s.mount?.();
+  mountSignVideos();   // 수어 영상 칸 재생
   camSync();   // 서버 모드: 이 화면에서 웹캠을 켤지 끌지
 }
 
@@ -2973,7 +3094,7 @@ document.addEventListener('click', e => {
   if (picked) {                                                                // A6에서 그림으로 고른 용건
     state.picked = picked.dataset.picked; state.failCount = 0;
     // 그림으로 고른 용건을 서버에 보냄 (text가 없으면 서버가 value를 씀).
-    // 수어 상담사로 바로 가는 그림(환전·새 통장·돈 잘못 보냄)은 B5에서 [연결할게요]를 누를 때 intent → handoff 순서로 보냄 (팀 결정 2026-12-26)
+    // 수어 상담사로 바로 가는 그림(환전·새 통장·돈 잘못 보냄)은 B5에서 [연결]을 누를 때 intent → handoff 순서로 보냄 (팀 결정 2026-12-26)
     if (picked.dataset.go !== 'B5') sendToServer({ type: 'intent', value: picked.dataset.picked });
     else state.outIntent = picked.dataset.picked;
     state.scenario = SCENARIOS[picked.dataset.scenario] ? picked.dataset.scenario : null;
@@ -3008,16 +3129,15 @@ document.addEventListener('click', e => {
 });
 
 /* 카드마다 고객 화면에 뜨는 기본 화면: 직원은 순서와 상관없이 어느 카드든 보낼 수 있음 */
-const COMMON_TARGETS = { '공통-1': '07', '공통-2': 'B6', '공통-3': 'B4' };
+const COMMON_TARGETS = { '공통-1': '07', '공통-3': 'B4' };
 /* 값이 있어야 보낼 수 있는 카드: 시나리오의 cardReady에 적힌 조건이 맞을 때만 누를 수 있음 */
 const cardReady = id => Object.values(SCENARIOS).every(sc => sc.cardReady?.[id]?.() ?? true);
 const cardTarget = id => COMMON_TARGETS[id] ?? Object.values(SCENARIOS).map(sc => sc.cardTargets?.[id]).find(Boolean);
 
 /* 직원 카드로 화면이 넘어가는 규칙 (06 공통-1 → 07 등, 해당 화면을 만들 때 채움) */
 const CARD_RULES = {
-  '06': { '공통-1': '07', '공통-2': 'B6', '공통-3': 'B4' },
-  'B2': { '공통-1': '07', '공통-2': 'B6', '공통-3': 'B4' },   // 문장 생성 실패여도 06과 같음
-  'B5': { '공통-2': 'B6' },
+  '06': { '공통-1': '07', '공통-3': 'B4' },
+  'B2': { '공통-1': '07', '공통-3': 'B4' },   // 문장 생성 실패여도 06과 같음
 };
 
 buildScenarioScreens();
@@ -3043,7 +3163,7 @@ if (startScreen && SCREENS[startScreen] && !SCREENS[startScreen].popup) {
   state.scenario ??= ownerOf(startScreen) ?? null;
 }
 render();
-if (LIVE) { connect('customer'); connect('staff'); }
+if (LIVE) { connect('customer'); connect('staff'); loadSignVideos(); }   // 서버 모드: 웹소켓 두 개 + 수어 영상 목록
 </script>
 </body>
 </html>
