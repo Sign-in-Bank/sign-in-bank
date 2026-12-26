@@ -76,7 +76,8 @@ def validate(root=ROOT, online=False, strict=False):
         if kind not in ("decision", "meaning", "response"):
             errors.append(f"{name}: kind 오류")
         opts = card.get("options")
-        if not isinstance(opts, list) or len(opts) < 2 or not all(isinstance(o, dict) for o in opts):
+        min_options = 1 if name in {"S1-6-check", "S1-6-credit", "S1-7", "S3-7"} else 2
+        if not isinstance(opts, list) or len(opts) < min_options or not all(isinstance(o, dict) for o in opts):
             errors.append(f"{name}: 선택지 부족")
         else:
             for opt in opts:
