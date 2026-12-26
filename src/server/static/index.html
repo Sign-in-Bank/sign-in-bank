@@ -2421,6 +2421,15 @@ let fromServer = false;   // 서버 메시지 때문에 화면을 바꾸는 중 
 
 /* 화면 카드 id → 서버(cards.json) 카드 id. 이름이 다른 것만 적음 */
 const CARD_ID_MAP = { 'S1-4': 'decision_confirmation' };
+/* S1-6 재발급 안내: 서버가 카드 종류별 두 장(S1-6-check / S1-6-credit, messages.md v0.13)을 갖고 있으면
+   고객이 고른 카드에 맞는 쪽으로 보냄. 서버에 아직 S1-6 한 장뿐이면 그대로 S1-6 */
+function serverCardId(id) {
+  if (id === 'S1-6') {
+    const split = `S1-6-${state.chosenCard === 'credit' ? 'credit' : 'check'}`;
+    if ((server.cards ?? []).some(c => c.id === split)) return split;
+  }
+  return CARD_ID_MAP[id] ?? id;
+}
 
 /* 화면 → 서버. panel: 'customer'(고객 화면이 보냄) / 'staff'(직원 화면이 보냄) */
 function sendToServer(msg, panel = 'customer') {
@@ -2480,7 +2489,8 @@ function sendCardAnswer(btn) {
   const rule = CARD_ANSWERS.find(([screen, match]) =>
     screen === state.screen && (typeof match === 'function' ? match(btn) : btn.matches(match)));
   if (!rule) return;
-  const [, , card_id, answer] = rule;
+  const [, , rawId, answer] = rule;
+  const card_id = serverCardId(rawId);
   if (LIVE && server.state?.pending_card?.id !== card_id) {   // 서버가 기다리는 카드가 아님 (이미 답했거나 다른 카드)
     console.info('[카드 답] 서버가 기다리는 카드가 아니라 보내지 않음', card_id, answer, server.state?.pending_card?.id);
     return;
@@ -3169,7 +3179,7 @@ document.addEventListener('click', e => {
       if (rule === 'B5' || rule === 'B6') state.returnTo = state.screen;
       scn()?.onCard?.(state.screen, id);   // 직원이 보낸 카드에 맞춰 고객 답을 정해야 하는 경우
       if (!state.sentCards.includes(id)) state.sentCards.push(id);
-      sendToServer({ type: 'card', card_id: CARD_ID_MAP[id] ?? id }, 'staff');
+      sendToServer({ type: 'card', card_id: serverCardId(id) }, 'staff');
       go(rule);
     }
     else console.info(`[카드] ${id} (이동할 화면 없음)`);

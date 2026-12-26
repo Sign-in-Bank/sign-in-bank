@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sign-in Bank · 화면 ↔ 서버 연결 정리 (messages.md 기준)</title>
+<title>Sign-in Bank · 화면 ↔ 서버 연결 정리 (messages.md v0.12 기준)</title>
 <style>
   :root {
     --ink: #1c2040; --sub: #5a6082; --line: #d9dcee; --soft: #f3f4fb; --accent: #3f4a9e; --accent-soft: #e8eafa; --bg: #ffffff;
@@ -41,8 +41,9 @@
 <body>
 <main>
 
-<h1>화면 ↔ 서버 연결 정리 (messages.md v0.10 기준)</h1>
-<p class="who">v0.10에서 바뀐 것: 서버가 [직원에게 보내기] 때 고객 단어로 용건을 자동 분류해서 <code>summary.classification</code>, <code>sent.classification</code>으로 보내 줘요(Ollama <code>qwen2.5:3b</code>). 시연 화면 주소 <code>http://localhost:8000/ui</code>가 생겼어요.</p>
+<h1>화면 ↔ 서버 연결 정리 (messages.md v0.12 기준)</h1>
+<p class="who"><b>서버 v0.10~v0.12</b>: 용건 자동 분류(<code>classification</code>), 시연 화면 주소 <code>http://localhost:8000/ui</code>, 수어 영상(<code>/card-resources</code>의 <code>videos</code>), 카드 정리(S5-4 없어짐, S1-7·S3-한도 생김, S5-5 버튼 값 <code>d</code>/<code>a</code>/<code>b</code>, <code>handoff</code> = "수어 상담사 연결").<br>
+<b>화면 PR #86~#89</b>: 맨 위 단계 이름 '첫 마디' → '질문', 공통-2·S5-6 카드를 화면에서 뺌, 모든 상담이 감사 인사 화면으로 끝남(2-2), S1 새 카드 버튼 3개, 애매한 단어를 안 고르고 보내면 1등 후보로 보냄, 수어 영상 연결.</p>
 <p class="lead">서버 팀의 <code>messages.md</code>를 읽고, 지금 만든 화면(index.html)을 거기에 맞추기 위해 정리한 문서예요.
 <b>화면 쪽에서 새로 해야 할 일</b>, <b>화면별로 어떤 메시지를 주고받는지</b>, <b>설계가 서로 어긋나서 같이 정해야 할 것</b>을 담았어요.</p>
 
@@ -100,7 +101,7 @@
 <h3>2-1. 모든 상담이 같은 앞부분 <span class="who">(서버 단계: 대기 → 입력 중 → 마지막 확인 → 문장 전달)</span></h3>
 <div class="flow">
   <div class="box">시작<small>(01)</small></div><span class="arr">→</span>
-  <div class="box main">첫 마디 입력<small>(02) 웹캠으로 수어</small></div><span class="arr">→</span>
+  <div class="box main">질문 입력<small>(02) 웹캠으로 수어</small></div><span class="arr">→</span>
   <div class="box">입력 끝<small>(03)</small></div><span class="arr">→</span>
   <div class="box">단어 확인<small>(04) 고치거나 [다 맞아요]</small></div><span class="arr">→</span>
   <div class="box">처리 중<small>(05) 서버가 문장 만드는 중</small></div><span class="arr">→</span>
@@ -121,39 +122,48 @@
     <div class="box">신분증 요청<small>(07)</small></div><span class="arr">→</span>
     <div class="box">카드 고르기<small>(08) 고객이 카드 선택</small></div><span class="arr">→</span>
     <div class="box">정지 확인<small>(09) 고객이 예/아니요</small></div><span class="arr">→</span>
-    <div class="box">새 카드 질문<small>(10) 고객이 예/아니요</small></div><span class="arr">→</span>
-    <div class="box main">마무리<small>(11)</small></div>
+    <div class="box">새 카드 질문<small>(10) 같은 카드 재발급 / 다른 카드 새로 발급 / 아니오</small></div><span class="arr">→</span>
+    <div class="box main">마무리 · 감사 인사<small>(11) 재발급 안내(체크카드 오늘 / 신용카드 3~5일 뒤 집으로) 또는 인사만</small></div>
   </div>
+  <p class="who">[다른 카드 새로 발급]은 카드 없이 수어 상담사 연결(B5 → B6)로 가요.</p>
 </div>
 <div class="lane">
   <b>S3 · 이체한도 (앱에서 막혀 창구에서 송금)</b>
   <div class="flow">
     <div class="box">앱 안내 확인<small>(S3-2)</small></div><span class="arr">→</span>
-    <div class="box">여기서 보낼지<small>(S3-3) 고객이 예</small></div><span class="arr">→</span>
+    <div class="box">여기서 보낼지<small>(S3-3) 예 / 아니오 → 마무리 인사(S3-no)</small></div><span class="arr">→</span>
     <div class="box">신분증<small>(07)</small></div><span class="arr">→</span>
     <div class="box">통장 → 은행 → 계좌·금액 입력<small>(S3-5)</small></div><span class="arr">→</span>
     <div class="box alt">창구 한도 안내<small>(한도제한계좌이고 금액이 한도 초과일 때만)</small></div><span class="arr">→</span>
     <div class="box">이체 정보 확인<small>(S3-6) 예 / 아니요, 고칠게요</small></div><span class="arr">→</span>
-    <div class="box main">직원에게 전달 · 마무리<small>(S3-7)</small></div>
+    <div class="box main">이체 완료 · 감사 인사<small>(S3-7) "이체가 되었어요."</small></div>
   </div>
   <p class="who">06에서 문장이 애매하면(예: "돈을 보내요") 직원이 <b>용건 확인(B4)</b> 카드를 먼저 보내고, 고객이 [지금 보낼래요]를 누르면 S3로 들어와요.</p>
 </div>
 <div class="lane">
-  <b>S5 · 적금 깨기</b>
+  <b>S5 · 적금 중도해지</b>
   <div class="flow">
     <div class="box">신분증<small>(07)</small></div><span class="arr">→</span>
     <div class="box">적금 고르기<small>(S5-3) 고객이 선택</small></div><span class="arr">→</span>
     <div class="box">받을 돈 보기<small>(S5-5) 고객이 방법 선택</small></div><span class="arr">→</span>
-    <div class="box main">상담사에게 넘기기<small>(S5-6) → 수어 상담사 연결</small></div>
+    <div class="box main">수어 상담사 연결<small>(B5 → B6) 직원이 맨 아래 [수어 상담사 연결 · 추천]. S5-6 카드는 화면에서 뺌</small></div>
   </div>
 </div>
 <div class="lane">
   <b>그 밖의 용건 · 언제든지</b>
   <div class="flow">
-    <div class="box alt">수어 상담사 연결 확인<small>(B5)</small></div><span class="arr">→</span>
-    <div class="box alt">수어 상담사 연결 중<small>(B6) 상담 끝내기 → 시작(01)</small></div>
+    <div class="box alt">수어 상담사 연결 확인<small>(B5) [연결] [닫기]</small></div><span class="arr">→</span>
+    <div class="box alt">수어 상담사 연결 중<small>(B6) 직원 [상담 마무리]</small></div><span class="arr">→</span>
+    <div class="box main">상담이 끝났어요 · 감사 인사<small>(B7) [처음으로 돌아가기] → 시작(01)</small></div>
   </div>
   <p class="who">시연 범위 밖의 용건(환전, 새 통장, 착오송금 등)은 수어 상담사로 넘겨요. 고객 화면 오른쪽 위 [수어 상담사 연결]이나 직원 화면 아래 같은 이름의 버튼은 <b>어느 화면에서든</b> 눌러요.</p>
+</div>
+
+<div class="note">
+  <b>마무리 통일 (PR #86·#88·#89)</b>: 어떤 길로 가든 "이용해 주셔서 감사합니다."가 있는 화면으로 끝나요.<br>
+  · <b>창구 마무리</b>(11, S3-7, S3-no): 제목 + 감사 인사 + [처음으로 돌아가기] [수어 상담사 연결]. 오른쪽 위 연결 버튼은 숨김. 직원은 [수어 상담사 연결] [상담 끝내기]<br>
+  · <b>수어 상담사 마무리</b>(B5 → B6 → B7): 직원이 B6에서 [상담 마무리] → 고객 "상담이 끝났어요. / 이용해 주셔서 감사합니다. / [처음으로 돌아가기]". 직원은 [상담 끝내기]. B7은 화면에만 있고 서버 신호는 없어요<br>
+  · 시작 화면(01)으로 돌아갈 때 화면이 <code>POST /reset</code>을 불러요(5번 20번)
 </div>
 
 <div class="note">
@@ -165,7 +175,7 @@
 
 <div class="note">
   <b>서버의 대화 단계와 화면</b><br>
-  <code>WAITING</code>(대기, 시작·첫 마디) → <code>INPUT</code>(입력 중) → <code>REVIEW</code>(마지막 확인 = 단어 확인 04) → <code>SENT</code>(문장 전달, 직원에게 보냄 06) ⇄ <code>CARD</code>(카드 답 기다림). 어느 단계에서든 <code>HANDOFF</code>(연결)로 넘어갈 수 있어요.
+  <code>WAITING</code>(대기, 시작·질문) → <code>INPUT</code>(입력 중) → <code>REVIEW</code>(마지막 확인 = 단어 확인 04) → <code>SENT</code>(문장 전달, 직원에게 보냄 06) ⇄ <code>CARD</code>(카드 답 기다림). 어느 단계에서든 <code>HANDOFF</code>(연결)로 넘어갈 수 있어요.
   화면이 어느 화면을 보여 줄지는 서버가 보내는 <code>state</code>와 <code>card</code> 메시지로 정해져요.
 </div>
 
@@ -176,7 +186,7 @@
 <table>
   <tr><th>화면</th><th>메시지</th><th>화면이 하는 일</th></tr>
   <tr><td>연결할 때</td><td>◀ <code>state</code></td><td>서버가 현재 단계·단어 목록·<code>camera</code> 값을 먼저 보내요. 끊겼다 다시 연결해도 이걸로 화면을 되살려요.</td></tr>
-  <tr><td>시작(01) · 첫 마디(02)</td><td>▶ <code>stream_start</code> → ▶ <code>stream_frames</code>(프레임마다) → ▶ <code>stream_end</code><br>◀ <code>motion</code> · <code>no_body</code> · <code>word_result</code></td>
+  <tr><td>시작(01) · 질문(02)</td><td>▶ <code>stream_start</code> → ▶ <code>stream_frames</code>(프레임마다) → ▶ <code>stream_end</code><br>◀ <code>motion</code> · <code>no_body</code> · <code>word_result</code></td>
     <td>웹캠을 켜고 좌표를 계속 보내요(4번). 손을 들고 내리는 것은 <code>motion</code>, 어깨가 안 보이는 것은 <code>no_body</code>, 단어가 끝날 때마다 <code>word_result</code>가 와서 칩이 늘어요.</td></tr>
   <tr><td>[다시 하기]</td><td>▶ <code>word_edit</code>(delete)</td><td>마지막 단어를 지워요.</td></tr>
   <tr><td>[다 말했어요]</td><td>▶ <code>done</code> → ◀ <code>review</code><br>알아들은 게 없으면 ◀ <code>retry</code> / <code>fallback</code></td><td><code>review</code>면 단어 확인(04)으로 가요. <code>retry</code>면 02에 그대로 있고 <code>fails</code>(1·2번째)에 맞는 안내 문구를 띄워요. <code>fallback</code>이면 그림 버튼 화면(A6)으로 바꿔요. 단어가 하나도 없어도 이 버튼은 누를 수 있어야 해요.</td></tr>
@@ -184,15 +194,18 @@
   <tr><td>단어 확인(04) · 단어 카드 메뉴(A1)</td><td>▶ <code>word_pick</code> / <code>word_edit</code>(replace·delete)<br>◀ <code>state</code></td>
     <td>후보를 고르거나(A3) 단어를 지울 때(A1) 보내요. 서버가 다른 칸의 후보를 다시 골라서 <code>state</code>로 단어 목록을 새로 보내요.</td></tr>
   <tr><td>단어 더 넣기(A5)</td><td>▶ <code>stream_start</code>(<code>insert_index</code>)… → ◀ <code>word_result</code><br>▶ <code>word_edit</code>(delete)</td><td>카메라를 켜고, 첫 단어만 그 칸에 들어가요. 넣기·그만두기에 따라 지울 단어를 지워요(4-4).</td></tr>
-  <tr><td>[다 맞아요 (보내기)]</td><td>▶ <code>send</code> → ◀ <code>status</code>(busy) → ◀ <code>sent</code></td><td>처리 중(05) → 직원에게 보냈어요(06).</td></tr>
+  <tr><td>[다 맞아요 (보내기)]</td><td>(애매한 칸이 있으면 ▶ <code>word_pick</code>(1등 후보) 먼저)<br>▶ <code>send</code> → ◀ <code>status</code>(busy) → ◀ <code>sent</code></td><td>처리 중(05) → 직원에게 보냈어요(06). 후보를 안 고른 애매한 칸은 1등 후보로 <code>word_pick</code>을 보내서 LLM이 그 단어로 문장을 지어요(5번 9번).</td></tr>
   <tr><td>직원이 카드를 보냄</td><td>◀ <code>card</code></td><td>카드의 글(<code>text</code> 또는 <code>question</code>)·그림(<code>image</code>)·수어(<code>signs</code>)·용어(<code>terms</code>)·버튼(<code>options</code>)대로 고객 화면을 그려요. 가상 정보가 있는 카드는 <code>example</code> 글도 같이 보여 줘요. <b>서버의 카드에는 모두 버튼이 있어요.</b></td></tr>
   <tr><td>버튼으로 답함</td><td>▶ <code>card_answer</code>(<code>card_id</code>, <code>answer</code>)</td><td><code>answer</code>에는 누른 버튼의 <code>value</code>를 넣어요. 예: 정지 확인에 <code>"yes"</code>. 보낸 뒤 "직원에게 보냈어요" 대기 화면이 돼요.<br>
     <b>지금 화면(서버 모드)</b>: 버튼과 서버 값의 짝은 index.html의 <code>CARD_ANSWERS</code> 표에 있어요. 서버가 그 카드를 기다릴 때(<code>state.pending_card</code>)만 보내요.
     고르기·입력 화면은 마지막에 <code>"ok"</code>(알겠어요)만 보내요(잃어버린 카드·적금을 고름, [다 입력했어요]).
-    서버에 짝이 없는 버튼(S5-5 [적금을 깰래요], 창구 한도 안내, 마무리 인사)과 버튼이 없는 카드(신분증, 앱 안내 보여 주기)는 보내지 않아요 → 서버는 직원이 다음 카드를 보낼 때까지 그 카드를 기다려요(카메라 꺼짐).</td></tr>
+    S5-5 방법 3개는 <code>d</code>/<code>a</code>/<code>b</code>, 창구 한도 안내는 <code>a</code>/<code>b</code>(v0.12). S1-5 [다른 카드 새로 발급]은 <b>새 값 <code>c</code></b>(cards.json 추가 요청함).
+    마무리 화면(S1-6·S1-7·S3-7)은 [처음으로 돌아가기]를 누를 때만 <code>"ok"</code>를 보내요. S1-6은 서버에 카드 종류별 두 장(<code>S1-6-check</code>/<code>S1-6-credit</code>, v0.13)이 있으면 고객이 고른 카드에 맞는 이름으로, 아직 한 장뿐이면 <code>S1-6</code>으로 보내요(<code>serverCardId</code>).
+    버튼이 없는 카드(신분증, 앱 안내 보여 주기)는 보내지 않아요 → 서버는 직원이 다음 카드를 보낼 때까지 그 카드를 기다려요(카메라 꺼짐).</td></tr>
   <tr><td>고르기·입력 칸 답함</td><td>없음 (v0.7에서 빠짐)</td><td><code>card_answer</code>는 버튼의 <code>value</code>만 받아요. 고른 카드·통장·은행·적금과 입력한 계좌번호·금액을 보낼 방법이 지금은 없어요(5번의 5·6·7).</td></tr>
-  <tr><td>[수어 상담사 연결]</td><td>▶ <code>handoff</code> → ◀ <code>handoff</code>(<code>by: customer</code>)</td><td>연결 화면(B6)으로 가요. (용어는 5번 표 참고)</td></tr>
-  <tr><td>수어 통역 요청</td><td>▶ <code>card_answer</code>(<code>answer: "b"</code>)</td><td>따로 있던 <code>interpreter</code> 메시지는 없어졌어요. 직원이 보낸 <b>공통-2 카드의 [수어 통역 요청] 버튼</b>으로 받아요(5번의 8).</td></tr>
+  <tr><td>[수어 상담사 연결]</td><td>B5 [연결] → ▶ <code>handoff</code> → ◀ <code>handoff</code>(<code>by: customer</code>)</td><td>연결 확인 팝업(B5)에서 [연결]을 누르면 연결 화면(B6)으로 가요. 범위 밖 그림 용건이면 <code>intent</code>를 먼저 보내요. 상담이 끝나 직원이 [상담 마무리]를 누르면 감사 화면(B7, 신호 없음)이 떠요.</td></tr>
+  <tr><td>수어 통역 요청</td><td>▶ <code>handoff</code></td><td>공통-2 카드는 직원 화면 맨 아래 [수어 상담사 연결]과 중복이라 <b>화면에서 뺐어요</b>(cards.json 삭제 요청함, 5번의 8). 수어 상담사 연결이 곧 통역 요청이에요(B6 "수어 통역 요청: 예").</td></tr>
+  <tr><td>수어 영상</td><td><code>GET /card-resources</code>의 <code>videos</code>, <code>GET /sign-videos/…</code></td><td>단어 영상(V1)·단어 넣기(A2)·후보 보기(A3)·뜻 보기(A7)에서 보여 줘요. 여러 단어는 차례로 재생해요. 영상 가까이에 출처와 사전 링크를 두고, 영상에 글자를 넣거나 자르지 않아요(CC BY-NC-ND). 서버에 CORS가 없어서 <b><code>/ui</code> 주소로 열 때만</b> 나와요.</td></tr>
   <tr><td>오류</td><td>◀ <code>error</code></td><td><code>bad_state</code> 등은 개발 중 확인용이에요. 고객에게 어떻게 보일지는 정해야 해요.</td></tr>
 </table>
 
@@ -243,7 +256,7 @@
 <h3>4-4. 지금 화면(index.html)이 하는 방식 — 서버 모드일 때만</h3>
 <p class="who">서버 모드: 서버 주소 <code>http://localhost:8000/ui</code>(또는 <code>/index.html</code>)로 열거나, 파일로 열고 주소 뒤에 <code>?server=localhost:8000</code>을 붙였을 때. <code>?server=off</code>를 붙이면 서버 주소로 열어도 예시 동작으로만 움직여요.</p>
 <ul>
-  <li>카메라를 쓰는 화면: <b>첫 마디(02)</b>, <b>입력 끝(03)</b>, <b>단어 더 넣기 팝업(A5)</b>. 02·03은 <code>camera</code>가 <code>on</code>일 때만, A5는 고객이 직접 연 것이라 <code>button</code>이어도 켜요. 다른 화면으로 가면 <code>stream_end</code>를 보내고 카메라를 꺼요.</li>
+  <li>카메라를 쓰는 화면: <b>질문(02)</b>, <b>입력 끝(03)</b>, <b>단어 더 넣기 팝업(A5)</b>. 02·03은 <code>camera</code>가 <code>on</code>일 때만, A5는 고객이 직접 연 것이라 <code>button</code>이어도 켜요. 다른 화면으로 가면 <code>stream_end</code>를 보내고 카메라를 꺼요.</li>
   <li>MediaPipe는 인터넷(jsdelivr, Google 저장소)에서 불러와요. 다른 모델 파일을 쓰려면 주소에 <code>?model=파일주소</code>.</li>
   <li>처음 20장으로 속도를 재요(처음 5장은 빼고 간격의 중앙값). 초당 30장까지만 보내요.</li>
   <li><code>stream_stop</code>을 받으면 바로 멈추고 안내를 끄고, <b>다음 <code>state</code>가 올 때까지</b> 다시 시작하지 않아요. 연결이 끊겼다 다시 붙으면 <code>stream_start</code>부터 다시 보내요.</li>
@@ -260,14 +273,14 @@
 <table>
   <tr><th>#</th><th>주제</th><th>화면 설계 (지금)</th><th>messages.md</th><th>정할 것</th></tr>
   <tr><td>1</td><td>시나리오 고르기</td><td>단어를 보고 정해서 06에 미리 추천 카드가 떠 있음</td><td><code>scenario</code> 메시지가 없어짐. 카드 전체를 주고 화면이 묶음. 첫 단어로 추천할지는 "아직 정할 것"에 있음</td><td><b>정함(v0.10)</b>: 서버가 LLM으로 자동 분류(<code>classification</code>)해서 시나리오와 추천 카드를 줘요. 분류가 안 되면 화면이 단어를 보고 정해요(3번 "고객이 보냄")</td></tr>
-  <tr><td>2</td><td>카드 글·그림·수어·용어</td><td>시나리오마다 화면 코드에 글을 적어 둠</td><td><code>cards.json</code>에 32장이 있고(#58) <code>card</code> 메시지로 옴</td><td>화면을 그 메시지대로 그리게 바꿈 (화면 작업). 글이 서로 다른 카드는 어느 쪽으로 할지 (예: S5-3, S5-5, 공통-2)</td></tr>
-  <tr><td>3</td><td>카드 번호</td><td><code>공통-1</code>~<code>공통-3</code>, <code>S1-4</code></td><td><code>공통-0</code>~<code>공통-3</code>으로 같아짐. 단, S1-4의 id는 <code>decision_confirmation</code>. S1-7(마무리 인사)은 서버에 없음</td><td>화면에서 S1-4를 보낼 때 id를 <code>decision_confirmation</code>으로 바꿈 (화면 작업). S1-7 카드를 서버에 추가할지</td></tr>
+  <tr><td>2</td><td>카드 글·그림·수어·용어</td><td>시나리오마다 화면 코드에 글을 적어 둠</td><td><code>cards.json</code>에 32장이 있고(#58) <code>card</code> 메시지로 옴</td><td>화면을 그 메시지대로 그리게 바꿈 (화면 작업). <b>글이 다른 카드는 백엔드에 수정 요청함(2026-12-26)</b>: 공통-2·S5-6 삭제, S5-5 "지금 중도해지하면…", S3-7 "이체가 되었어요.", S1-6 카드 종류별 재발급 안내, S1-5 버튼 3개(<code>c</code> 추가), 마무리 화면 버튼</td></tr>
+  <tr><td>3</td><td>카드 번호</td><td><code>공통-1</code>~<code>공통-3</code>, <code>S1-4</code></td><td><code>공통-0</code>~<code>공통-3</code>으로 같아짐. 단, S1-4의 id는 <code>decision_confirmation</code>. S1-7(마무리 인사)은 서버에 없음</td><td><b>했음</b>: 화면이 S1-4를 <code>decision_confirmation</code>으로 보내요(<code>CARD_ID_MAP</code>). S1-7은 v0.12에 생겼어요</td></tr>
   <tr><td>4</td><td>수어로도 답하기</td><td>예/아니요는 <b>버튼만</b> (사용자 결정)</td><td>지금 카드에는 <code>sign: true</code>가 없어서 버튼만 됨. 다만 "아직 정할 것"에 S1-5, S3-3에 넣기가 적혀 있음</td><td>S1-5, S3-3에 <code>sign: true</code>를 <b>넣지 않기로</b> 확정하기</td></tr>
-  <tr><td>5</td><td>S3 이체한도 카드</td><td>카드 6개: 앱 안내·원하는 방법·이체 정보 입력·<b>창구 한도 안내</b>·확인·전달 + 한도제한계좌 분기</td><td>S3-2, 3, 5, 6, 7만. 창구 한도 안내 카드와 통장 종류 데이터가 없음</td><td>창구 한도 안내 카드를 서버에 추가할지, 화면에서 뺄지</td></tr>
-  <tr><td>6</td><td>S5 적금 깨기 카드</td><td>적금 고르기 → 받을 돈 보기(넣은 돈/이자/받는 돈) → 상담사에게 넘기기. 적금 2개 중에서 고름</td><td>S5-3, S5-4, S5-5, S5-6. 가상 데이터는 적금 1개의 이름과 받을 돈(<code>early_payout</code>)뿐. S5-5 버튼은 [일부만 찾기]·[적금을 두고 빌리기]·[직원 연결]</td><td>S5-4를 쓸지, S5-5의 버튼(화면에는 [적금을 깰래요]가 있음), 적금 목록·이자·만기일을 데이터에 추가할지</td></tr>
+  <tr><td>5</td><td>S3 이체한도 카드</td><td>카드 6개: 앱 안내·원하는 방법·이체 정보 입력·<b>창구 한도 안내</b>·확인·전달 + 한도제한계좌 분기</td><td>S3-2, 3, 5, 6, 7만. 창구 한도 안내 카드와 통장 종류 데이터가 없음</td><td><b>했음(v0.12)</b>: 서버에 <code>S3-한도</code>가 생겼고 화면이 <code>a</code>/<code>b</code>를 보내요</td></tr>
+  <tr><td>6</td><td>S5 적금 중도해지 카드</td><td>적금 고르기 → 받을 돈 보기(넣은 돈/이자/받는 돈) → 상담사에게 넘기기. 적금 2개 중에서 고름</td><td>S5-3, S5-4, S5-5, S5-6. 가상 데이터는 적금 1개의 이름과 받을 돈(<code>early_payout</code>)뿐. S5-5 버튼은 [일부만 찾기]·[적금을 두고 빌리기]·[직원 연결]</td><td><b>대부분 정함</b>: S5-4 없어짐(v0.12), S5-5 버튼은 [적금 전부 찾기](<code>d</code>)·[적금 일부만 찾기](<code>a</code>)·[적금은 그대로 두고 돈 빌리기](<code>b</code>)로 맞춤, S5-6은 화면에서 뺌(삭제 요청). 남은 것: 적금 목록·이자·만기일을 데이터에 추가할지</td></tr>
   <tr><td>7</td><td>고르기·숫자 입력</td><td>카드(S1-3)·통장·은행·적금은 눌러서 고르고, <b>계좌번호와 금액은 입력함</b></td><td>값을 받는 메시지가 없음. 개인정보 규칙에 <b>"계좌번호 입력 메시지는 만들지 않습니다"</b>가 있음. 받는 분·금액은 가상 데이터(500,000원)를 글로 보여 줌</td><td><b>가장 먼저 정할 것.</b> ① 입력 화면을 빼고 서버처럼 가상 정보를 보여 주기만 할지 ② 화면에서만 입력하고 서버에는 보내지 않을지 ③ 고른 값을 보내는 메시지를 다시 만들지</td></tr>
-  <tr><td>8</td><td>수어 상담사 용어</td><td><b>수어 상담사</b>(고객 오른쪽 위 버튼·B5·B6) / <b>직원</b>(창구 직원). 수어 통역 요청 버튼은 따로 없음</td><td><code>handoff</code> = "담당 직원 연결". 공통-2 카드 글은 "담당 직원에게 연결할게요…"이고 [수어 통역 요청] 버튼이 따로 있음</td><td>공통-2 카드의 글과 버튼을 화면처럼 "수어 상담사에게 연결할게요."로 맞출지. 화면의 [수어 상담사 연결]은 <code>handoff</code>로 보내면 됨</td></tr>
-  <tr><td>9</td><td>단어 인식 상태</td><td>단어는 "인식됨" 아니면 "알 수 없는 단어". 후보 보기(A3)는 인식된 단어 + 후보 2개</td><td><code>confirmed</code> / <code>candidates</code>(애매, 후보에서 고르기) / <code>unknown</code> / <code>picked</code>(고객이 고름). <code>confirmed</code>인 칸도 후보에서 고칠 수 있음</td><td><b>정함(사용자)</b>: 애매한 칸은 점선 카드에 <b>"1등 후보(애매)"</b>(예: 잃어버리다(애매)). 누르면 후보 보기 팝업에서 1·2·3등 후보 중 고름 → <code>word_pick</code>. <b>고르지 않고 [다 맞아요 (보내기)]를 누르면 그대로 보냄</b>(그 칸은 빈칸으로 감)</td></tr>
+  <tr><td>8</td><td>수어 상담사 용어</td><td><b>수어 상담사</b>(고객 오른쪽 위 버튼·B5·B6) / <b>직원</b>(창구 직원). 수어 통역 요청 버튼은 따로 없음</td><td><code>handoff</code> = "담당 직원 연결". 공통-2 카드 글은 "담당 직원에게 연결할게요…"이고 [수어 통역 요청] 버튼이 따로 있음</td><td><b>정함</b>: <code>handoff</code> = "수어 상담사 연결"(v0.12). 공통-2 카드는 맨 아래 버튼과 중복이라 화면에서 뺌(삭제 요청). "상담원"이 아니라 "상담사"로 통일</td></tr>
+  <tr><td>9</td><td>단어 인식 상태</td><td>단어는 "인식됨" 아니면 "알 수 없는 단어". 후보 보기(A3)는 인식된 단어 + 후보 2개</td><td><code>confirmed</code> / <code>candidates</code>(애매, 후보에서 고르기) / <code>unknown</code> / <code>picked</code>(고객이 고름). <code>confirmed</code>인 칸도 후보에서 고칠 수 있음</td><td><b>정함(사용자)</b>: 애매한 칸은 점선 카드에 <b>"1등 후보(애매)"</b>(예: 잃어버리다(애매)). 누르면 후보 보기 팝업에서 1·2·3등 후보 중 고름 → <code>word_pick</code>. <b>고르지 않고 [다 맞아요 (보내기)]를 누르면 1등 후보로 <code>word_pick</code>을 보낸 뒤 <code>send</code></b> → LLM이 그 단어로 문장을 지음. 직원 화면 "인식 단어"에는 "잃어버리다(애매)"로 보임(이 표시는 화면이 기억해서 붙임. 직원 화면을 다른 기기로 띄우면 서버가 알려 줘야 함)</td></tr>
   <tr><td>10</td><td>단어 목록의 기준</td><td>화면이 단어 목록을 직접 갖고 고침</td><td>서버가 목록을 갖고 <code>state</code>로 돌려줌. 단어를 고치면 <b>다른 칸의 후보까지 다시 계산</b></td><td><b>했음</b>: 서버 모드에서는 02·03·04와 단어 팝업이 서버 <code>state.words</code>를 받을 때마다 맞춰 다시 그림 (단어 더 넣기 팝업이 열려 있는 동안은 빼고)</td></tr>
   <tr><td>11</td><td>입력 끝 화면(03)</td><td>손 움직임이 없으면 03이 자동으로 나옴</td><td>입력 끝 신호 없음. <code>motion</code>(<code>in_motion: false</code>)만 옴. 끝은 고객이 [다 말했어요] → <code>done</code></td><td><b>정함(사용자)</b>: 03은 그대로 둠. 화면이 <code>motion: false</code>부터 6초를 재서, 새 단어가 없으면 03으로 감. 03에서 다시 손을 들면(<code>motion: true</code>) 02로 돌아감</td></tr>
   <tr><td>12</td><td>몸 위치 안내</td><td>"왼쪽 어깨까지 나와야 해요" — 어깨·팔꿈치·손목·손 부분별로</td><td><code>no_body</code> 하나: 두 어깨가 2초 넘게 안 보이면 "몸이 잘 안 보여요. 어깨와 두 손이 화면에 들어오게 해 주세요"</td><td><b>정함(사용자)</b>: 부분별 안내 유지. 화면이 좌표를 보고 계산함 — 어깨는 늘, 팔꿈치·손목·손은 손동작 중(<code>motion: true</code>)일 때만, 위·옆으로 잘린 것만(아래는 손을 내린 것일 수 있어서). 1초 넘게 잘려야 뜨고 0.5초 잘 보이면 사라짐. <code>no_body: true</code>면 바로 "왼쪽 어깨, 오른쪽 어깨까지 나와야 해요."</td></tr>
@@ -278,7 +291,7 @@
   <tr><td>17</td><td>"보냄" 표시</td><td>직원이 누른 카드에 보냄 표시, 고객 답이 필요한 카드는 잠김</td><td>보낸 카드 목록이나 다음 카드를 알려 주지 않음. <code>state.pending_card</code>(지금 답을 기다리는 카드)만 있음</td><td>화면이 직접 기억하면 됨. 새로고침해도 남아야 하면 서버에 보낸 카드 목록을 요청</td></tr>
   <tr><td>18</td><td>추천 카드</td><td>고객 값을 보고 정함 (예: 한도제한계좌 + 금액 초과 → 한도 안내)</td><td>서버는 추천하지 않음</td><td>순서대로 추천하는 것은 화면이 함. 한도 분기는 5·7번과 함께 정하기</td></tr>
   <tr><td>19</td><td>신분증 확인</td><td>직원이 [신분증 확인했어요 (가정)]를 누르면 다음 카드가 추천됨. 고객 화면에는 "누를 것은 없어요"</td><td>공통-1 카드에 [알겠어요]·[다시 설명해 주세요] 버튼이 있음. 고객이 누르지 않아도 직원이 다음 카드를 보낼 수 있음</td><td>고객 화면에 [알겠어요]를 넣을지, 지금처럼 버튼 없이 둘지. [가정] 버튼은 서버에 안 보내도 돼요</td></tr>
-  <tr><td>20</td><td>상담 끝 · 새 상담</td><td>[알겠어요]·[상담 끝내기] → 처음 화면, [더 물어볼래요] → 다시 시작</td><td>상담 끝 메시지 없음. 처음부터 하려면 <code>POST /reset</code>. 연결(<code>HANDOFF</code>) 뒤에는 이것으로만 돌아갈 수 있음</td><td><b>했음</b>: 시작 화면(01)으로 돌아갈 때([알겠어요]·[상담 끝내기]) 화면이 <code>POST /reset</code>을 불러요(카드 답을 먼저 보내고 0.3초 뒤). 원래 질문: 화면의 [알겠어요]·[상담 끝내기]가 <code>/reset</code>을 부르게 할지. [더 물어볼래요]는 다시 수어를 하면 새 회차가 되니 그대로 쓸 수 있음</td></tr>
+  <tr><td>20</td><td>상담 끝 · 새 상담</td><td>마무리 화면 [처음으로 돌아가기]·직원 [상담 끝내기] → 처음 화면 (2-2 "마무리 통일")</td><td>상담 끝 메시지 없음. 처음부터 하려면 <code>POST /reset</code>. 연결(<code>HANDOFF</code>) 뒤에는 이것으로만 돌아갈 수 있음</td><td><b>했음</b>: 시작 화면(01)으로 돌아갈 때([처음으로 돌아가기]·[상담 끝내기]) 화면이 <code>POST /reset</code>을 불러요(카드 답을 먼저 보내고 0.3초 뒤). 직원 카드의 "보냄" 표시도 지워요</td></tr>
   <tr><td>21</td><td>안내 글 추가</td><td>없음</td><td>"체험용 가상 시나리오입니다. 실제 정보를 말하지 마세요" 안내를 고객 화면에 띄우라고 함</td><td>어디에 둘지 (와이어프레임에 없는 새 글자)</td></tr>
   <tr><td>22</td><td>인식 실패가 이어질 때 <span class="tag">정해짐</span></td><td colspan="3">
     <b>서버가 횟수를 세고, 화면은 서버가 보낸 메시지를 따라요.</b> [다 말했어요]를 눌렀는데 단어가 하나도 없거나 전부 미인식이면 실패 1번이에요.<br>
@@ -286,7 +299,7 @@
     · <code>fallback</code>(3번째): 그림 버튼 화면(A6)으로 전환. 고객이 그림을 고르면 <code>intent</code>를 보내요<br>
     · 단어가 하나라도 인식된 채로 [다 말했어요]를 누르면 0으로 돌아가요. 일부 단어 오류·문장 생성 실패는 세지 않아요. 기준 횟수는 서버 설정값(기본 3)<br>
     · 예전 이름 <code>recognition_fail_count</code>, <code>handoff_required</code>, <code>handoff_reason</code>은 쓰지 않아요<br>
-    · <b>정함(팀, 2026-12-26)</b>: 환전·새 통장·돈 잘못 보냄(시연 범위 밖)은 수어 상담사 연결 팝업에서 [연결할게요]를 누를 때 <code>intent</code> → <code>handoff</code> 순서로 보내요. 직원 화면에 고객이 원한 용건이 남아요. 팝업을 닫으면 보내지 않아요<br>
+    · <b>정함(팀, 2026-12-26)</b>: 환전·새 통장·돈 잘못 보냄(시연 범위 밖)은 수어 상담사 연결 팝업에서 [연결]을 누를 때 <code>intent</code> → <code>handoff</code> 순서로 보내요. 직원 화면에 고객이 원한 용건이 남아요. 팝업을 닫으면 보내지 않아요<br>
     <span class="who">남은 것: 그림 버튼 이름을 <code>intent</code>의 <code>value</code>로 그대로 쓰는 중 ("카드 잃어버림" 등). 직원에게 보일 문장(<code>text</code>)을 따로 넣을지.</span></td></tr>
 </table>
 
@@ -322,7 +335,7 @@
   <tr><td>단어 후보</td><td><code>MOCK.candidates</code>, <code>candidatesFor</code></td><td><code>word_result</code>·<code>state</code>의 <code>candidates</code> — <b>서버 모드에서는 연결됨</b>(<code>wordInfo</code>, <code>candidatesOf</code>). 애매한 단어 예시는 주소 <code>?screen=04</code></td></tr>
   <tr><td>카드 글·고객 카드·통장·적금·한도·받는 분 이름</td><td>각 시나리오 안의 <code>cards</code>, <code>myCards</code>, <code>accounts</code>, <code>banks</code>, <code>savings</code>, <code>COUNTER_LIMIT</code>, <code>receiver</code></td><td><code>card</code>의 글과 <code>example</code>. 고르기·입력 값은 5번의 5·6·7</td></tr>
   <tr><td>카메라 꺼짐 · 연결 끊김</td><td><code>MOCK.cameraOff</code>, <code>MOCK.linkLost</code> (주소 <code>?screen=B1</code>, <code>?screen=B3</code>)</td><td>브라우저 카메라 오류, 웹소켓 끊김</td></tr>
-  <tr><td>시연용 임시 버튼</td><td>[신분증 확인했어요 (가정)], [상담 끝내기]</td><td>(5번 19, 20번)</td></tr>
+  <tr><td>시연용 임시 버튼</td><td>[신분증 확인했어요 (가정)], [상담 마무리](B6), [상담 끝내기]</td><td>(5번 19, 20번)</td></tr>
 </table>
 <p class="who">화면만 따로 볼 때 쓰는 주소 값: <code>?screen=화면이름</code> (예: <code>?screen=B2</code>), <code>?scenario=S1|S3|S5</code>, <code>?llmfail=1</code>.</p>
 
