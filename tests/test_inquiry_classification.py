@@ -61,8 +61,9 @@ def test_send_delivers_classification_to_both_panels(monkeypatch, summary_fails)
     session = Session()
     session.add_word({'status': 'confirmed', 'word': '카드', 'candidates': []})
     session.done()
-    monkeypatch.setattr(A, 'session', session)
-    monkeypatch.setattr(A, 'stream', None)
+    room = A.Room(A.DEFAULT_ROOM)  # 상담방 하나에 이 상담을 넣고 보낸다
+    room.session = session
+    monkeypatch.setattr(A, 'rooms', {A.DEFAULT_ROOM: room})
     classification = {'key': 'S1', 'recommend': '공통-1', 'status': 'ok'}
     monkeypatch.setattr(A, 'classify_inquiry', lambda words: classification)
     def summarize(words):
@@ -71,10 +72,10 @@ def test_send_delivers_classification_to_both_panels(monkeypatch, summary_fails)
         return {'guard': 'pass', 'sentence': '카드', 'source': 'template'}
     monkeypatch.setattr(A, 'summarize', summarize)
     messages = []
-    async def collect(role, message):
+    async def collect(r, role, message):
         messages.append((role, message))
     monkeypatch.setattr(A, 'send_to', collect)
-    asyncio.run(A.handle('customer', {'type': 'send'}))
+    asyncio.run(A.handle(room, 'customer', {'type': 'send'}))
     for role, kind in [('staff', 'summary'), ('customer', 'sent')]:
         message = next(m for r, m in messages if r == role and m['type'] == kind)
         assert message['classification'] == classification

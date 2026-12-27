@@ -1,5 +1,6 @@
-# 서버 메시지 약속 (초안 v0.13)
+# 서버 메시지 약속 (초안 v0.14)
 
+> v0.14: **상담방(room)**. 여러 사람이 동시에 체험할 수 있게, 화면이 탭마다 방 번호를 만들어 `/ws/customer?room=…`, `/ws/staff?room=…`, `POST /reset?room=…`에 붙임. 번호가 같은 화면끼리만 상담을 함께 씀. 오류 `bad_room`, `busy`, `too_big` 추가, `GET /rooms` 추가
 > v0.13: 시연 화면 변경(PR #86~#88) 반영. `공통-2`·`S5-6` 카드 없어짐, S1-5 버튼 3개(`a` 같은 카드 재발급 / `c` 다른 카드 → `handoff` / `b` 아니오), S1-6은 카드 종류별 2장(`S1-6-check`, `S1-6-credit`), 마지막 카드(S1-6, S1-7, S3-7) 버튼은 [처음으로 돌아가기](`ok`) 하나, 착오송금 분류의 추천은 `"connect"`(수어 상담사 연결). 수어 상담사 연결은 카드가 아니라 화면 맨 아래 버튼 → `handoff`
 > v0.12: 카드 정리(PR #80) 반영. 공통 최종 확인·S5-4 카드 없어짐, S1-7·S3-한도 추가, S5-5 버튼 값 `d`/`a`/`b`, `handoff`는 "수어 상담사 연결". 지금은 `option_terms`를 쓰는 카드가 없음
 > v0.11: **수어 영상**(`/card-resources`의 `videos`, `GET /sign-videos/…`). CSV + API로 미리 찾은 것, 받아 둔 영상은 서버가 직접 내보냄
@@ -20,10 +21,30 @@
 
 | 패널 | WebSocket 주소 |
 |---|---|
-| 고객 패널 | `ws://localhost:8000/ws/customer` |
-| 직원 패널 | `ws://localhost:8000/ws/staff` |
+| 고객 패널 | `ws://localhost:8000/ws/customer?room={방 번호}` |
+| 직원 패널 | `ws://localhost:8000/ws/staff?room={방 번호}` |
 
 - 한 시연 페이지가 두 주소에 각각 연결합니다. 서버는 **어느 주소로 들어왔는지**로 패널을 구분합니다.
+
+### 상담방 (`room`)
+
+- 화면이 **탭마다 방 번호를 하나** 만들어서 고객·직원 주소와 `/reset`에 똑같이 붙입니다. 번호가 같은 화면끼리만 상담 하나를 함께 씁니다. 그래서 발표장 사람들이 각자 폰으로 들어와도 상담이 섞이지 않습니다.
+- 번호 만들기: `crypto.randomUUID()` (영문·숫자·`-`·`_` 8~64자). 남이 맞힐 수 없어야 해서 직접 짓지 말고 무작위로 만듭니다.
+- **새로고침해도 같은 번호**를 써야 단어 목록이 남습니다. 그래서 `sessionStorage`에 넣어 둡니다 (탭을 닫으면 사라짐).
+
+```js
+let room = sessionStorage.getItem("sib_room");
+if (!room) { room = crypto.randomUUID(); sessionStorage.setItem("sib_room", room); }
+const q = `?room=${encodeURIComponent(room)}`;
+new WebSocket(`${WS_BASE}/ws/customer${q}`); new WebSocket(`${WS_BASE}/ws/staff${q}`);
+fetch(`${HTTP_BASE}/reset${q}`, {method: "POST"});
+```
+
+- 번호를 안 붙이면 `default` 방 하나를 씁니다 (예전과 같음. 혼자 시험할 때). 공개 배포(서버 `SIB_PUBLIC=1`)에서는 번호가 꼭 있어야 합니다.
+- 방이 너무 많으면(`SIB_MAX_ROOMS`, 기본 30) 새 방은 `busy` 오류를 받고 연결이 닫힙니다. 화면은 "지금 체험하는 분이 많아요" 안내를 보여 주고, 잠시 뒤 다시 접속하면 됩니다.
+- 아무 화면도 안 붙은 지 10분(`SIB_ROOM_IDLE_SEC`)이 지난 방은 지웁니다. 상담 내용도 같이 사라집니다.
+- 한 방, 한 패널에 붙을 수 있는 탭은 4개까지(`SIB_MAX_TABS`)입니다.
+- 연결이 거절될 때는 서버가 `error`(`bad_room` 또는 `busy`)를 먼저 보내고 닫습니다.
 - 모든 메시지는 JSON이고 `type`으로 종류를 구분합니다.
 - 연결하면 서버가 먼저 `state`를 보냅니다 (끊겼다 다시 연결해도 현재 상태를 받음).
 - 웹캠 영상은 보내지 않습니다. 고객 브라우저에서 뽑은 관절 좌표와 영상 크기만 보냅니다.
@@ -34,7 +55,8 @@ WebSocket 말고 HTTP로 가져오는 것
 |---|---|
 | `GET /` | 임시 시연 페이지 (`static/demo.html`, 서버 시험용) |
 | `GET /ui`, `GET /index.html` | 시연 화면 (`static/index.html`, 프론트) |
-| `POST /reset` | 처음부터 (시연·테스트용) |
+| `POST /reset?room={방 번호}` | 그 상담방만 처음부터 ([처음으로 돌아가기], 테스트) |
+| `GET /rooms` | 지금 열린 상담 수만 (`rooms`, `active`, `max`). 내용은 안 보여 줌 |
 | `GET /card-images/{파일}` | 카드 그림 (`cards/images/`) |
 | `GET /card-resources` | 용어 사전(`assets/terms.json`) + 수어 사전 링크 + **수어 영상 주소**(`videos`, 아래 "수어 영상") |
 | `GET /sign-videos/{파일}` | 미리 받아 둔 수어 영상 (`data/sign_videos/`, 받은 그대로) |
@@ -425,6 +447,9 @@ CARD에서 수어로도 답하는 카드(`"sign": true`)면 → 수어를 하는
 | `model_missing` | 모델 폴더나 파일이 없음 (`FileNotFoundError`) | false |
 | `stream_unavailable` | 실시간 자르기를 쓸 수 없음 (segment.py를 못 읽음) | false |
 | `unknown_card` | 없는 카드 | false |
+| `bad_room` | 방 번호가 없거나(공개 배포) 형식이 틀림. 연결이 닫힘 | false |
+| `busy` | 열린 상담이 너무 많음, 또는 같은 방에 탭이 너무 많음. 연결이 닫힘 | true |
+| `too_big` | 메시지 하나가 너무 큼 (`SIB_MAX_MSG_CHARS`, 기본 200만 글자) | false |
 
 ## handlers.py 함수 약속
 

@@ -60,9 +60,8 @@ def test_app_logs_recognition_summary_and_errors(log_dir, monkeypatch):
     from fastapi.testclient import TestClient
 
     from src.server import app as A
-    from src.server.session import Session
 
-    monkeypatch.setattr(A, "session", Session())
+    monkeypatch.setattr(A, "rooms", {})  # 빈 상담방에서 시작 (주소에 room이 없으면 default 방)
     monkeypatch.setattr(A, "handlers", None)  # warmup 안 읽는다
     result = {"status": "confirmed", "word": "카드", "candidates": [], "context_used": False,
               "model_version": "t", "latency_ms": 5, "top5": [{"word": "카드", "prob": 0.9}]}

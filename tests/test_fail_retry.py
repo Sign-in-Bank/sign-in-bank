@@ -99,9 +99,7 @@ def test_fail_in_a_later_round():
 
 @pytest.fixture
 def client(monkeypatch):
-    monkeypatch.setattr(A, "session", Session())
-    monkeypatch.setattr(A, "stream", None)
-    monkeypatch.setattr(A, "stopped", False)
+    monkeypatch.setattr(A, "rooms", {})  # 테스트마다 빈 상담방에서 시작 (주소에 room이 없으면 default 방)
     monkeypatch.setattr(event_log, "ENABLED", False)
     return TestClient(A.app)
 
@@ -127,4 +125,4 @@ def test_three_fails_then_intent_over_websocket(client):
         summary = until(s, "summary")
         assert summary["intent"]["value"] == "적금 해지"
         assert until(c, "sent")["guard"] == "none"
-        assert A.session.state == State.SENT
+        assert A.get_room(A.DEFAULT_ROOM).session.state == State.SENT
