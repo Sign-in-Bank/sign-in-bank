@@ -1,0 +1,5 @@
+﻿date,exp,condition,model,train_data,eval_split,metric,value,n,seed,commit,note
+2026-12-20,exp2,baseline,baseline_xgb_20261220_s42,train,val,top1_acc,0.5198,13406,42,db824e1,
+2026-12-20,exp2,baseline,baseline_xgb_20261220_s42,train,val,top3_acc,0.7159,13406,42,db824e1,
+2026-12-20,exp2,baseline,baseline_xgb_20261220_s42,train,val,mean_class_acc,0.5056,13406,42,db824e1,
+2026-12-20,exp2,baseline,baseline_xgb_20261220_s42,train,val,macro_f1,0.5079,13406,42,db824e1,

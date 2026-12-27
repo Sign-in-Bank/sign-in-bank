@@ -1,0 +1,18 @@
+# 전처리 설정. 값은 모두 처음 써 보는 제안값이며 실험으로 바꿀 수 있다.
+seq_len: 32            # 한 동작을 맞출 프레임 수
+margin_sec: 0.2        # 말뭉치, AI Hub 단어 구간 앞뒤 여유(초). 읽기 코드에서 사용
+
+normalize:
+  shoulder_ref: sequence   # sequence: 동작 전체의 어깨 대표값(중앙값), frame: 프레임마다
+  missing_fill: 0.0        # 동작 내내 안 보이는 점을 채울 값. 0은 정규화 후 어깨 가운데 위치
+
+split:
+  seed: 42
+  ratio: [0.70, 0.15, 0.15]   # 학습, 검증, 시험 (사람 수 기준)
+  sources: [corpus, aihub]    # 분할에 넣을 출처. 팀 촬영을 넣을지는 아직 정하지 않음
+  counts: {aihub: {val: 3, test: 4}}   # 12/11 확정: AI Hub 학습 11, 검증 3, 시험 4명
+  trials: 500                 # 단어마다 검증·시험 사람이 있도록 몇 가지 나누기를 비교할지
+
+check:
+  max_nan_ratio: 0.5     # 빈 값 비율이 이보다 높은 파일은 알려 줌
+  none_label: none       # 거부 시험용 동작의 word 값 (단어 목록 검사에서 제외)

@@ -1,0 +1,836 @@
+[
+  {
+    "id": "공통-0",
+    "step": "공통-0",
+    "kind": "response",
+    "scenario": "공통",
+    "text": "어떤 일로 오셨어요?",
+    "image": "images/common-0.svg",
+    "image_hint": "상담 말풍선",
+    "signs": [
+      "무엇",
+      "도와주다"
+    ],
+    "terms": [],
+    "options": [
+      {
+        "value": "ok",
+        "text": "알겠어요"
+      },
+      {
+        "value": "unclear",
+        "text": "다시 설명해 주세요"
+      }
+    ]
+  },
+  {
+    "id": "공통-1",
+    "step": "공통-1",
+    "kind": "response",
+    "scenario": "공통",
+    "text": "신분증을 직원에게 보여 주세요. 누를 것은 없어요.",
+    "image": "images/common-1.svg",
+    "image_hint": "신분증",
+    "signs": [
+      "보여주다"
+    ],
+    "terms": [
+      "본인확인"
+    ],
+    "options": [
+      {
+        "value": "ok",
+        "text": "알겠어요"
+      },
+      {
+        "value": "unclear",
+        "text": "다시 설명해 주세요"
+      }
+    ],
+    "picture_only": [
+      "신분증"
+    ]
+  },
+  {
+    "id": "공통-3",
+    "step": "공통-3",
+    "kind": "meaning",
+    "scenario": "공통",
+    "question": "지금 돈을 보내려는 건가요, 이미 보낸 돈에 문제가 있나요?",
+    "image": "images/common-3.svg",
+    "image_hint": "보내는 화살표와 경고 표시가 있는 송금 내역",
+    "signs": [
+      "지금",
+      "보내다"
+    ],
+    "terms": [],
+    "options": [
+      {
+        "value": "a",
+        "text": "지금 보낼래요"
+      },
+      {
+        "value": "b",
+        "text": "이미 보낸 돈에 문제가 있어요"
+      },
+      {
+        "value": "c",
+        "text": "둘 다 아니에요"
+      }
+    ],
+    "review_required": [
+      "보내다"
+    ]
+  },
+  {
+    "id": "S1-3",
+    "step": "S1-3",
+    "kind": "response",
+    "scenario": "카드 분실",
+    "text": "잃어버린 카드를 골라 주세요.",
+    "image": "images/S1-3.svg",
+    "image_hint": "카드 종류와 끝자리가 보이는 카드 목록",
+    "signs": [
+      "카드",
+      "고르다"
+    ],
+    "terms": [
+      "분실신고"
+    ],
+    "options": [
+      {
+        "value": "ok",
+        "text": "알겠어요"
+      },
+      {
+        "value": "unclear",
+        "text": "다시 설명해 주세요"
+      }
+    ]
+  },
+  {
+    "id": "decision_confirmation",
+    "step": "S1-4",
+    "kind": "decision",
+    "scenario": "카드 분실",
+    "question": "이 카드를 못 쓰게 멈춰 드릴까요?",
+    "image": "images/S1-4.svg",
+    "image_hint": "선택한 카드와 정지 표시",
+    "signs": [
+      "카드",
+      "정지",
+      "맞다"
+    ],
+    "terms": [
+      "사용 정지"
+    ],
+    "options": [
+      {
+        "value": "yes",
+        "text": "네, 이 카드를 멈춰 주세요"
+      },
+      {
+        "value": "no",
+        "text": "아니요, 다시 고를게요"
+      }
+    ]
+  },
+  {
+    "id": "S1-5",
+    "step": "S1-5",
+    "kind": "response",
+    "scenario": "카드 분실",
+    "text": "카드를 멈췄어요. 새 카드도 필요하세요?",
+    "image": "images/S1-5.svg",
+    "image_hint": "정지된 카드와 새 카드",
+    "signs": [
+      "새롭다",
+      "카드",
+      "필요"
+    ],
+    "terms": [
+      "재발급"
+    ],
+    "options": [
+      {
+        "value": "a",
+        "text": "같은 카드 재발급"
+      },
+      {
+        "value": "c",
+        "text": "다른 카드 새로 발급"
+      },
+      {
+        "value": "b",
+        "text": "아니오"
+      }
+    ],
+    "show_after": "직원이 카드 사용 정지 완료"
+  },
+  {
+    "id": "S1-6-check",
+    "step": "S1-6-check",
+    "kind": "response",
+    "scenario": "카드 분실",
+    "text": "같은 카드로 오늘 바로 받을 수 있어요.",
+    "image": "images/S1-6.svg",
+    "image_hint": "새 카드에서 직원에게 향하는 화살표",
+    "signs": [
+      "카드",
+      "오늘",
+      "받다"
+    ],
+    "terms": [],
+    "options": [
+      {
+        "value": "ok",
+        "text": "처음으로 돌아가기"
+      }
+    ]
+  },
+  {
+    "id": "S1-6-credit",
+    "step": "S1-6-credit",
+    "kind": "response",
+    "scenario": "카드 분실",
+    "text": "같은 카드로 다시 만들어요. 3~5일 뒤 집으로 보내 드려요.",
+    "image": "images/S1-6.svg",
+    "image_hint": "신용카드를 다시 만들어 집으로 보내는 안내",
+    "signs": [
+      "카드",
+      "집",
+      "보내다"
+    ],
+    "terms": [],
+    "options": [
+      {
+        "value": "ok",
+        "text": "처음으로 돌아가기"
+      }
+    ]
+  },
+  {
+    "id": "S1-7",
+    "step": "S1-7",
+    "kind": "response",
+    "scenario": "카드 분실",
+    "text": "이용해 주셔서 감사합니다.",
+    "image": "images/S1-7.svg",
+    "image_hint": "감사 인사를 담은 말풍선",
+    "signs": [
+      "감사"
+    ],
+    "terms": [],
+    "options": [
+      {
+        "value": "ok",
+        "text": "처음으로 돌아가기"
+      }
+    ],
+    "show_after": "S1-5에서 새 카드가 필요하지 않다고 답한 뒤"
+  },
+  {
+    "id": "S2-3",
+    "step": "S2-3",
+    "kind": "response",
+    "scenario": "착오송금",
+    "text": "언제, 얼마를 보냈나요? 보낸 내역을 보여 주세요.",
+    "image": "images/S2-3.svg",
+    "image_hint": "달력과 금액 입력칸, 휴대폰 이체 내역",
+    "signs": [
+      "언제",
+      "얼마",
+      "보여주다"
+    ],
+    "terms": [
+      "착오송금"
+    ],
+    "options": [
+      {
+        "value": "a",
+        "text": "오늘"
+      },
+      {
+        "value": "b",
+        "text": "어제"
+      },
+      {
+        "value": "c",
+        "text": "그 전"
+      }
+    ]
+  },
+  {
+    "id": "S2-4",
+    "step": "S2-4",
+    "kind": "response",
+    "scenario": "착오송금",
+    "text": "보낸 내역을 찾았어요. 어떤 도움을 원하세요?",
+    "image": "images/S2-4.svg",
+    "image_hint": "확인한 이체 내역과 체크 표시",
+    "signs": [
+      "무엇",
+      "도와주다"
+    ],
+    "terms": [],
+    "options": [
+      {
+        "value": "a",
+        "text": "돈을 돌려받고 싶어요"
+      },
+      {
+        "value": "b",
+        "text": "방법만 알려 주세요"
+      }
+    ]
+  },
+  {
+    "id": "S2-5",
+    "step": "S2-5",
+    "kind": "decision",
+    "scenario": "착오송금",
+    "question": "이 거래의 돈을 돌려 달라고 요청할까요?",
+    "image": "images/S2-5.svg",
+    "image_hint": "선택한 이체 내역과 돈이 돌아오는 화살표",
+    "signs": [
+      "돈",
+      "돌려주다",
+      "요청"
+    ],
+    "terms": [
+      "반환 요청"
+    ],
+    "options": [
+      {
+        "value": "yes",
+        "text": "네, 요청할게요"
+      },
+      {
+        "value": "no",
+        "text": "아니요, 방법만 알려 주세요"
+      }
+    ]
+  },
+  {
+    "id": "S2-6",
+    "step": "S2-6",
+    "kind": "response",
+    "scenario": "착오송금",
+    "text": "돈을 돌려 달라는 요청을 접수했어요. 결과는 휴대폰으로 알려 드릴게요.",
+    "image": "images/S2-6.svg",
+    "image_hint": "접수 표시와 휴대폰 알림",
+    "signs": [
+      "휴대폰",
+      "알려주다"
+    ],
+    "terms": [
+      "반환 요청",
+      "착오송금 반환지원"
+    ],
+    "options": [
+      {
+        "value": "ok",
+        "text": "알겠어요"
+      },
+      {
+        "value": "unclear",
+        "text": "다시 설명해 주세요"
+      }
+    ],
+    "show_after": "직원이 반환 요청 접수 완료",
+    "sign_components": {
+      "알려주다": [
+        "알리다",
+        "주다"
+      ]
+    }
+  },
+  {
+    "id": "S3-2",
+    "step": "S3-2",
+    "kind": "response",
+    "scenario": "이체한도 초과",
+    "text": "앱에 뜬 안내를 보여 주세요.",
+    "image": "images/S3-2.svg",
+    "image_hint": "안내창이 뜬 휴대폰",
+    "signs": [
+      "휴대폰",
+      "보여주다"
+    ],
+    "terms": [],
+    "options": [
+      {
+        "value": "ok",
+        "text": "알겠어요"
+      },
+      {
+        "value": "unclear",
+        "text": "다시 설명해 주세요"
+      }
+    ]
+  },
+  {
+    "id": "S3-3",
+    "step": "S3-3",
+    "kind": "meaning",
+    "scenario": "이체한도 초과",
+    "question": "앱에서 하루에 보낼 수 있는 금액을 넘었어요. 오늘 여기서 보내실래요?",
+    "image": "images/S3-3.svg",
+    "image_hint": "하루 한도를 넘은 금액과 은행 창구",
+    "signs": [
+      "여기",
+      "보내다"
+    ],
+    "terms": [
+      "1일 이체한도 초과"
+    ],
+    "options": [
+      {
+        "value": "a",
+        "text": "예"
+      },
+      {
+        "value": "b",
+        "text": "아니오"
+      }
+    ],
+    "review_required": [
+      "보내다"
+    ]
+  },
+  {
+    "id": "S3-5",
+    "step": "S3-5",
+    "kind": "response",
+    "scenario": "이체한도 초과",
+    "text": "보낼 통장과 받는 은행을 골라 주세요. 받는 분 계좌번호와 금액을 입력해 주세요.",
+    "image": "images/S3-5.svg",
+    "image_hint": "통장과 은행 선택 화면, 숫자 패드",
+    "signs": [
+      "통장",
+      "번호",
+      "돈"
+    ],
+    "terms": [
+      "출금 계좌"
+    ],
+    "options": [
+      {
+        "value": "ok",
+        "text": "알겠어요"
+      },
+      {
+        "value": "unclear",
+        "text": "다시 설명해 주세요"
+      }
+    ]
+  },
+  {
+    "id": "S3-한도",
+    "step": "S3-한도",
+    "kind": "response",
+    "scenario": "이체한도 초과",
+    "text": "이 통장은 여기서 하루에 300만원까지 보낼 수 있어요.",
+    "image": "images/S3-3.svg",
+    "image_hint": "하루 한도와 은행 창구",
+    "signs": [
+      "통장",
+      "하루",
+      "한도"
+    ],
+    "terms": [
+      "금융거래한도계좌"
+    ],
+    "options": [
+      {
+        "value": "a",
+        "text": "300만원 이하로 보낼래요"
+      },
+      {
+        "value": "b",
+        "text": "수어 상담사 연결"
+      }
+    ],
+    "show_after": "한도제한계좌에서 입력한 이체 금액이 시연 창구 한도 300만원을 넘을 때"
+  },
+  {
+    "id": "S3-6",
+    "step": "S3-6",
+    "kind": "decision",
+    "scenario": "이체한도 초과",
+    "question": "받는 분 이름과 보낼 금액이 맞나요?",
+    "image": "images/S3-6.svg",
+    "image_hint": "받는 분 이름과 금액",
+    "signs": [
+      "이름",
+      "돈",
+      "맞다"
+    ],
+    "terms": [],
+    "options": [
+      {
+        "value": "yes",
+        "text": "네, 맞아요"
+      },
+      {
+        "value": "no",
+        "text": "아니요, 고칠게요"
+      }
+    ]
+  },
+  {
+    "id": "S3-7",
+    "step": "S3-7",
+    "kind": "response",
+    "scenario": "이체한도 초과",
+    "text": "이체가 되었어요.",
+    "image": "images/S3-7.svg",
+    "image_hint": "이체 완료 표시",
+    "signs": [
+      "돈",
+      "보내다"
+    ],
+    "terms": [],
+    "options": [
+      {
+        "value": "ok",
+        "text": "처음으로 돌아가기"
+      }
+    ]
+  },
+  {
+    "id": "S4-3",
+    "step": "S4-3",
+    "kind": "meaning",
+    "scenario": "환전",
+    "question": "지금 여기서 바꾸실 건가요? 앱에서 바꾼 돈을 찾으러 오셨나요?",
+    "image": "images/S4-3.svg",
+    "image_hint": "창구 환전과 앱 환전분 수령",
+    "signs": [
+      "지금",
+      "바꾸다"
+    ],
+    "terms": [
+      "환전"
+    ],
+    "options": [
+      {
+        "value": "a",
+        "text": "지금 여기서 바꿀래요"
+      },
+      {
+        "value": "b",
+        "text": "앱에서 바꾼 돈을 찾을래요"
+      }
+    ],
+    "sign_variants": {
+      "바꾸다": "환전"
+    }
+  },
+  {
+    "id": "S4-4",
+    "step": "S4-4",
+    "kind": "meaning",
+    "scenario": "환전",
+    "question": "오늘 창구에서 새로 바꾸시는 게 맞나요?",
+    "image": "images/S4-4.svg",
+    "image_hint": "창구와 원화에서 엔화로 향하는 화살표",
+    "signs": [
+      "여기",
+      "바꾸다",
+      "맞다"
+    ],
+    "terms": [],
+    "options": [
+      {
+        "value": "yes",
+        "text": "네, 지금 바꿀래요"
+      },
+      {
+        "value": "no",
+        "text": "아니요, 바꾼 돈을 찾으러 왔어요"
+      }
+    ],
+    "sign_variants": {
+      "바꾸다": "환전"
+    }
+  },
+  {
+    "id": "S4-5",
+    "step": "S4-5",
+    "kind": "response",
+    "scenario": "환전",
+    "text": "우리 돈으로 얼마를 낼지 눌러 주세요.",
+    "image": "images/S4-5.svg",
+    "image_hint": "원화 지폐와 내는 돈 입력칸",
+    "signs": [
+      "얼마",
+      "내다"
+    ],
+    "terms": [],
+    "options": [
+      {
+        "value": "ok",
+        "text": "알겠어요"
+      },
+      {
+        "value": "unclear",
+        "text": "다시 설명해 주세요"
+      }
+    ]
+  },
+  {
+    "id": "S4-6",
+    "step": "S4-6",
+    "kind": "decision",
+    "scenario": "환전",
+    "question": "내는 돈과 받는 돈을 확인해 주세요. 이대로 할까요?",
+    "image": "images/S4-6.svg",
+    "image_hint": "내는 돈 원화와 받는 돈 엔화",
+    "signs": [
+      "내다",
+      "받다",
+      "맞다"
+    ],
+    "terms": [
+      "엔화",
+      "환율"
+    ],
+    "options": [
+      {
+        "value": "yes",
+        "text": "이대로 바꿀래요"
+      },
+      {
+        "value": "no",
+        "text": "금액을 바꿀래요"
+      }
+    ]
+  },
+  {
+    "id": "S4-7",
+    "step": "S4-7",
+    "kind": "response",
+    "scenario": "환전",
+    "text": "확인한 금액을 직원에게 전달했어요. 잠시 기다려 주세요.",
+    "image": "images/S4-7.svg",
+    "image_hint": "직원에게 향하는 화살표와 모래시계",
+    "signs": [
+      "직원",
+      "전달",
+      "기다리다"
+    ],
+    "terms": [],
+    "options": [
+      {
+        "value": "ok",
+        "text": "알겠어요"
+      },
+      {
+        "value": "unclear",
+        "text": "다시 설명해 주세요"
+      }
+    ]
+  },
+  {
+    "id": "S4-분기",
+    "step": "S4-분기",
+    "kind": "response",
+    "scenario": "환전",
+    "text": "앱에서 바꾸신 내역을 보여 주세요.",
+    "image": "images/S4-pickup.svg",
+    "image_hint": "휴대폰 환전 신청 내역",
+    "signs": [
+      "휴대폰",
+      "보여주다"
+    ],
+    "terms": [
+      "외화 수령"
+    ],
+    "options": [
+      {
+        "value": "ok",
+        "text": "알겠어요"
+      },
+      {
+        "value": "unclear",
+        "text": "다시 설명해 주세요"
+      }
+    ]
+  },
+  {
+    "id": "S5-3",
+    "step": "S5-3",
+    "kind": "response",
+    "scenario": "적금 해지",
+    "text": "어느 적금인가요? 얼마가 필요하세요?",
+    "image": "images/S5-3.svg",
+    "image_hint": "적금 목록과 필요한 금액 입력칸",
+    "signs": [
+      "적금",
+      "얼마",
+      "필요"
+    ],
+    "terms": [],
+    "options": [
+      {
+        "value": "ok",
+        "text": "알겠어요"
+      },
+      {
+        "value": "unclear",
+        "text": "다시 설명해 주세요"
+      }
+    ]
+  },
+  {
+    "id": "S5-5",
+    "step": "S5-5",
+    "kind": "response",
+    "scenario": "적금 해지",
+    "text": "지금 중도해지하면 이자를 덜 받을 수 있어요.",
+    "image": "images/S5-5.svg",
+    "image_hint": "예상 수령액과 일부 인출 및 담보대출 그림",
+    "signs": [
+      "이자",
+      "줄다"
+    ],
+    "terms": [
+      "만기",
+      "중도해지",
+      "중도해지 이율"
+    ],
+    "options": [
+      {
+        "value": "d",
+        "text": "적금 전부 찾기"
+      },
+      {
+        "value": "a",
+        "text": "적금 일부만 찾기"
+      },
+      {
+        "value": "b",
+        "text": "적금은 그대로 두고 돈 빌리기"
+      }
+    ],
+    "picture_only": [
+      "이자"
+    ]
+  },
+  {
+    "id": "S6-3",
+    "step": "S6-3",
+    "kind": "meaning",
+    "scenario": "새 통장 개설",
+    "question": "이 통장을 어디에 쓰실 건가요?",
+    "image": "images/S6-3.svg",
+    "image_hint": "월급봉투와 장바구니, 저금통",
+    "signs": [
+      "통장",
+      "무엇",
+      "쓰다"
+    ],
+    "terms": [
+      "거래 목적"
+    ],
+    "options": [
+      {
+        "value": "a",
+        "text": "월급 받기"
+      },
+      {
+        "value": "b",
+        "text": "생활비 쓰기"
+      },
+      {
+        "value": "c",
+        "text": "저축"
+      }
+    ]
+  },
+  {
+    "id": "S6-4",
+    "step": "S6-4",
+    "kind": "meaning",
+    "scenario": "새 통장 개설",
+    "question": "월급을 받을 통장이 맞나요?",
+    "image": "images/S6-4.svg",
+    "image_hint": "회사에서 통장으로 들어오는 월급",
+    "signs": [
+      "월급",
+      "통장",
+      "맞다"
+    ],
+    "terms": [],
+    "options": [
+      {
+        "value": "yes",
+        "text": "네, 월급 통장이에요"
+      },
+      {
+        "value": "no",
+        "text": "아니요, 다시 말할게요"
+      }
+    ]
+  },
+  {
+    "id": "S6-5",
+    "step": "S6-5",
+    "kind": "response",
+    "scenario": "새 통장 개설",
+    "text": "회사에서 받은 서류가 있으면 보여 주세요.",
+    "image": "images/S6-5.svg",
+    "image_hint": "회사 건물과 서류",
+    "signs": [
+      "회사",
+      "서류",
+      "보여주다"
+    ],
+    "terms": [
+      "증빙서류",
+      "재직증명서"
+    ],
+    "options": [
+      {
+        "value": "a",
+        "text": "재직증명서가 있어요"
+      },
+      {
+        "value": "b",
+        "text": "다른 서류가 있어요"
+      },
+      {
+        "value": "c",
+        "text": "가져온 서류가 없어요"
+      }
+    ]
+  },
+  {
+    "id": "S6-6",
+    "step": "S6-6",
+    "kind": "response",
+    "scenario": "새 통장 개설",
+    "text": "오늘 통장을 만들거나 하루에 얼마까지 보낼 수 있는지 알고 싶으시면 담당 직원에게 연결할게요.",
+    "image": "images/S6-6.svg",
+    "image_hint": "통장과 하루 이체 금액을 보는 직원",
+    "signs": [
+      "직원",
+      "연결"
+    ],
+    "terms": [
+      "금융거래한도계좌",
+      "한도 해제"
+    ],
+    "options": [
+      {
+        "value": "a",
+        "text": "직원 연결"
+      },
+      {
+        "value": "b",
+        "text": "준비할 서류만 알려 주세요"
+      }
+    ]
+  }
+]

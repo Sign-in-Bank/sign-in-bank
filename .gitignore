@@ -9,8 +9,15 @@ data/*
 *.mkv
 *.webm
 
+# 실험 결과: results/ 안에는 전처리 로그, 좌표 zip, 문장 파일이 섞여 있어 기본은 올리지 않는다.
+# 올려도 되는 점수표나 기록은 아래처럼 파일 하나씩 허용한다.
+# (이미 올라간 파일은 이 규칙과 상관없이 계속 추적된다. 새 파일은 허용 줄을 추가해야 한다)
+results/*
+!results/exp1_final.csv
+!results/exp2_final.csv
+
 # 학습 중간 저장본과 실험 도구 로그
-# (최종 모델은 models/, 실험 결과는 results/에 두고 올린다)
+# (최종 모델은 models/에 둔다. 모델 폴더는 올려도 되는지 팀 기준을 먼저 확인한다)
 checkpoints/
 wandb/
 mlruns/
@@ -42,3 +49,6 @@ desktop.ini
 .vscode/
 .idea/
 .claude/settings.local.json
+
+# 시연 서버 로그 (src/server/event_log.py)
+logs/
