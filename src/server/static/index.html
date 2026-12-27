@@ -1108,6 +1108,9 @@ function go(screen) {
   }
   if (screen === '02' && (state.screen === '01' || Object.values(SCENARIOS).some(sc => sc.endScreen === state.screen))) {   // 새 상담 (첫 화면이나 마무리 화면에서 시작)
     resetConsult();
+    // 서버 방도 처음부터. 새로고침하면 화면은 01로 돌아오지만 서버 방(같은 방 번호)은 앞 상담 상태로 남아 있어서,
+    // 그대로 시작하면 서버가 camera:off(카드·상담사 연결·그림 버튼 등)를 보내 웹캠이 안 켜짐. 새 state(WAITING)가 오면 camSync가 켬
+    if (server.state && (server.state.state !== 'WAITING' || server.state.words?.length || server.state.fallback)) resetServer();
   }
   if (screen === '01' && state.screen !== '01') { resetConsult(); previewMode = false; }   // 시작 화면으로 돌아오면 직원 카드 '보냄' 표시·고객 값도 비움
   if (screen === '06' || screen === 'B2') state.wordsSent = true;   // 고객 말이 직원에게 도착함 → 이때부터 응답 카드를 누를 수 있음

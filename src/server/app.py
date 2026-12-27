@@ -260,6 +260,7 @@ async def recognize_and_add(r, call, ins=None, edit=None, extra=None):
     context = r.session.context_words(ins, edit)
     await send_to(r, "customer", {"type": "status", "busy": True, "stage": "recognize"})
     t0 = time.perf_counter()
+    started = r.session  # 인식하는 동안 [처음으로](/reset)를 누르면 새 상담이 됨 → 늦게 온 결과는 버림
     try:
         result = await run(call, prev, context, timeout=RECOGNIZE_TIMEOUT)
     except FileNotFoundError as e:
@@ -276,6 +277,9 @@ async def recognize_and_add(r, call, ins=None, edit=None, extra=None):
                            retry=True)
     finally:
         await send_to(r, "customer", {"type": "status", "busy": False, "stage": "recognize"})
+    if r.session is not started:
+        log_event("stale_result", stage="recognize", wall_ms=wall_ms(t0))
+        return
     index = r.session.add_word(result, ins, edit)
     log_event("word_result", index=index, prev_word=prev, wall_ms=wall_ms(t0),
               segment_frames=(extra or {}).get("segment", {}).get("frames"), **result_fields(result))
@@ -286,6 +290,8 @@ async def recognize_and_add(r, call, ins=None, edit=None, extra=None):
 async def recognize_segments(r, segments):
     """실시간 자르기가 끝낸 구간들을 차례로 인식. 첫 구간만 정해 둔 칸(insert/edit)에, 나머지는 맨 뒤에"""
     for seg in segments:
+        if r.stream is None:  # 앞 구간을 인식하는 동안 처음으로 돌아감 / 화면이 바뀜 → 남은 구간은 버림
+            return
         ins, edit = r.stream["ins"], r.stream["edit"]
         r.stream["ins"] = r.stream["edit"] = None
         await recognize_and_add(r, lambda p, c, kp=seg.kp: recognize_keypoints(kp, p, c), ins, edit,
@@ -418,6 +424,7 @@ async def handle(r, role, msg):
 
     elif kind == "send":
         words = r.session.start_send()
+        started = r.session  # 문장을 만드는 동안 [처음으로](/reset)를 누르면 새 상담이 됨 → 늦게 온 결과는 버림
         await stop_stream(r, "send")
         await send_both(r, {"type": "status", "busy": True, "stage": "summary"})
         t0 = time.perf_counter()
@@ -430,6 +437,9 @@ async def handle(r, role, msg):
         finally:
             classification = await classification_task
             await send_both(r, {"type": "status", "busy": False, "stage": "summary"})
+        if r.session is not started:
+            log_event("stale_result", stage="summary", wall_ms=wall_ms(t0))
+            return
         summary = r.session.finish_send(result)
         summary["classification"] = classification
         log_event("summary", round=summary["round"], words=summary["words"], guard=summary["guard"],
