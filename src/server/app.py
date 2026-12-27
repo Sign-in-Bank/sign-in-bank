@@ -203,12 +203,22 @@ def purge_idle():
             del rooms[rid]
 
 
+def make_space():
+    """자리가 꽉 찼을 때, 빈 방(탭이 다 닫혀 새로고침을 기다리던 방)을 가장 오래된 것부터 하나 지운다.
+    쓰고 있는 방(탭이 붙어 있는 방)은 지우지 않는다"""
+    empty = sorted((r for r in rooms.values() if r.empty()), key=lambda r: r.seen)
+    if not empty:
+        return False
+    del rooms[empty[0].id]
+    return True
+
+
 def get_room(rid):
-    """방을 찾거나 새로 만든다. 너무 많으면 busy"""
+    """방을 찾거나 새로 만든다. 너무 많으면 자리를 만들어 보고, 그래도 없으면 busy"""
     r = rooms.get(rid)
     if r is None:
         purge_idle()
-        if len(rooms) >= MAX_ROOMS:
+        if len(rooms) >= MAX_ROOMS and not make_space():
             raise SessionError("busy", "지금 체험하는 분이 많아요. 잠시 뒤 다시 들어와 주세요", retry=True)
         r = rooms[rid] = Room(rid)
     r.seen = time.monotonic()
