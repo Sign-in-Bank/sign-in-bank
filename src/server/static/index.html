@@ -889,6 +889,59 @@
   .box-sub--group { margin-top: 22px; }
   .card-code { font-size: 15px; font-weight: 700; color: var(--accent); }
   .card-text { font-size: 17px; line-height: 1.5; font-weight: 500; color: var(--text); }
+/* 시안 A: 은행 키오스크 — 진한 파랑 하나, 덜 둥글게, 그림자 없음, 또렷한 선 */
+:root{--accent:#0A5BB5;--accent-soft:#E6F0FB;--accent-text:#0A4A93;--bg:#DDE3EA;--surface:#fff;--surface-panel:#fff;--surface-soft:#F1F4F8;
+--text:#111418;--text-body:#2B3138;--text-sub:#5B6570;--border:#D3D9E0;--border-strong:#B7C0CA;--arrow:#8A949E;--focus:#0A5BB5;
+--r-panel:10px;--r-card:8px;--r-btn:8px;--shadow:none}
+.stage{gap:0!important;padding:0!important}
+.panel{border-radius:0!important;box-shadow:none!important}
+.panel--customer{border-top:10px solid var(--accent)!important}
+.panel--staff{border-left:1px solid var(--border)!important;border-top:10px solid #2B3138!important;background:#F6F7F9!important}
+.steps li{border-radius:0!important;background:none!important;color:var(--text-sub)!important;padding:6px 2px!important;border-bottom:3px solid transparent}
+.steps li[aria-current="step"]{color:var(--accent)!important;border-bottom-color:var(--accent);font-weight:800}
+.steps .sep{visibility:hidden}
+.btn-outline,.btn-play,.chip,.status,.amt-tag{border-radius:6px!important}
+.choice,.card-tile,.pic-tile,.word-card,.menu-btn{border-radius:8px!important;border-width:2px!important;border-color:var(--border-strong)!important}
+.choice:hover,.card-tile:hover,.pic-tile:hover{border-color:var(--accent)!important;background:var(--accent-soft)!important}
+.btn-primary,.btn-secondary{border-radius:8px!important}
+.id-pic,.connect-pic{border-radius:12px!important;background:var(--accent-soft)!important;color:var(--accent)!important}
+.box{border-radius:6px!important;box-shadow:none!important;background:#fff!important}
+.said{border-radius:4px!important}
+.card{border-radius:6px!important}
+.plus{border-radius:6px!important}
+/* A5 단어 더 넣기: 웹캠을 크게(팝업의 주인공), 새 단어 칸은 그 아래 가운데에 작게. 새 단어 칸은 04 단어 카드와 같은 네모 */
+.sheet:has(#newWordChip){gap:24px;padding:32px 36px 36px}
+.sheet:has(#newWordChip) .cam-mini{--cam-h:clamp(220px,40vh,420px);height:var(--cam-h);width:min(100%,calc(var(--cam-h)*16/9));align-self:center;border-radius:8px}
+.new-word{align-self:center;min-width:260px;max-width:100%;height:60px;padding:0 28px;
+  display:flex;align-items:center;justify-content:center;text-align:center;
+  border-radius:8px!important;border:2px dashed var(--border-strong)!important;background:var(--surface-soft)!important;
+  color:var(--text-sub);font-size:18px;font-weight:600;word-break:keep-all}
+.new-word.is-on{border:2px solid var(--text)!important;background:var(--surface)!important;color:var(--text);font-size:24px;font-weight:700;letter-spacing:-0.02em}
+/* 안내 화면(신분증 요청 등): 그림 칸 안 빈 곳은 줄이고(그림을 더 크게), 그림·제목·수어 버튼·뜻 보기 사이는 넓게 */
+.guide:not(.guide--dense) .id-pic{width:220px;height:220px}
+.guide:not(.guide--dense) .id-pic svg{width:156px;height:156px}
+.guide:not(.guide--dense) .id-top{gap:48px}
+.guide:not(.guide--dense) .guide-main{gap:40px}
+/* 고르는 타일이 아래에 있는 안내 화면(카드·통장·적금 고르기): 위쪽이 비어 있으니 그림·제목·버튼 사이를 조금 띄움 */
+.guide--dense:not(.guide--tight):has(.card-tiles) .id-top{gap:32px}
+.guide--dense:not(.guide--tight):has(.card-tiles) .guide-main{gap:28px}
+/* 고르는 타일이 있는 화면은 그림 크기를 하나로(은행 고르기만 크던 것 맞춤), 칸 안 빈 곳은 줄임 */
+.guide:has(.card-tiles) .id-pic{width:128px!important;height:128px!important}
+.guide:has(.card-tiles) .id-pic svg{width:96px!important;height:96px!important}
+.guide--dense .id-pic svg{width:72%;height:72%}
+@media (max-height:820px){
+  .guide:has(.card-tiles) .id-pic{width:108px!important;height:108px!important}
+  .guide:has(.card-tiles) .id-pic svg{width:80px!important;height:80px!important}
+  .guide--dense:not(.guide--tight):has(.card-tiles) .id-top{gap:24px}
+  .guide--dense:not(.guide--tight):has(.card-tiles) .guide-main{gap:20px}
+  .sheet:has(#newWordChip){gap:16px;padding:22px 28px 26px}
+  .sheet:has(#newWordChip) .cam-mini{--cam-h:clamp(180px,36vh,300px)}
+  .new-word{height:52px}
+  .guide:not(.guide--dense) .id-pic{width:150px;height:150px}
+  .guide:not(.guide--dense) .id-pic svg{width:108px;height:108px}
+  .guide:not(.guide--dense) .id-top{gap:36px}
+  .guide:not(.guide--dense) .guide-main{gap:32px}
+}
 </style>
 </head>
 <body>
@@ -2129,7 +2182,7 @@ const SCREENS = {
     sheet: () => `
       <h2 class="sheet-title">${state.slot + 1}번째 자리에 넣을 단어를 해 주세요</h2>
       <div class="ref-video cam-mini"><span>[ 작은 웹캠 ]</span><p class="pose-hint" role="status" aria-live="polite"></p></div>
-      <p class="new-word" id="newWordChip">[ 새로 찍은 단어가 여기 떠요 ]</p>
+      <p class="new-word" id="newWordChip">새로 찍은 단어가 여기 떠요</p>
       <div class="sheet-btns sheet-btns--3">
         <button class="menu-btn" data-retry-word>다시 하기</button>
         <button class="menu-btn menu-btn--primary" id="newWordOk" data-go="04" data-commit-word disabled>이 단어 넣기</button>
@@ -2938,7 +2991,7 @@ function mockNewWord() {
   state.newWord = null;
   state.newInfo = null;
   const chip = document.getElementById('newWordChip'), ok = document.getElementById('newWordOk');
-  if (chip) { chip.textContent = '[ 새로 찍은 단어가 여기 떠요 ]'; chip.classList.remove('is-on'); }
+  if (chip) { chip.textContent = '새로 찍은 단어가 여기 떠요'; chip.classList.remove('is-on'); }
   if (ok) ok.disabled = true;
   if (LIVE) { cam.a5Done = false; return; }   // 서버 모드: 웹캠으로 새 단어를 받음 (render 뒤 camSync가 stream_start)
   later(() => {
