@@ -1,20 +1,21 @@
 # 시연 서버 (src/server)
 
 한 시연 페이지에 **고객 패널과 직원 패널**을 띄우고, 두 패널이 서버(WebSocket)를 통해 메시지를 주고받습니다.
-`handlers.py`가 진짜 인식 모델과 LLM을 부르고(준비가 안 되면 가짜 함수), 프론트 초안이 나오기 전까지 쓰는 **임시 시연 페이지**가 들어 있어요.
+`handlers.py`가 진짜 인식 모델과 LLM을 부르고(준비가 안 되면 가짜 함수), 시연 화면(`/ui`)과 버튼으로 서버를 시험하는 예전 페이지(`/`)가 들어 있어요.
 
 ## 실행
 
 `sign-in-bank` 폴더에서:
 
 ```bash
-pip install fastapi "uvicorn[standard]"
+pip install -r requirements.txt
 uvicorn src.server.app:app --reload
 ```
 
-브라우저에서 **http://localhost:8000** 을 엽니다. 종료는 터미널에서 `Ctrl + C`.
+브라우저에서 **http://localhost:8000/ui** 를 엽니다. 종료는 터미널에서 `Ctrl + C`.
+`http://localhost:8000`은 서버 시험용 예전 페이지입니다.
 
-- 처음부터 다시: 페이지 위쪽 **처음부터** 버튼 (`POST /reset`)
+- 처음부터 다시: 예전 페이지는 위쪽 **처음부터** 버튼 (`POST /reset`)
 - 시연 노트북 한 대에서 브라우저로 여는 구성입니다 (`localhost`)
 
 ## 파일
@@ -24,7 +25,8 @@ uvicorn src.server.app:app --reload
 | `app.py` | 서버, WebSocket 연결, 메시지 처리 순서, 가짜 함수 | 서버 담당 |
 | `session.py` | 상담 한 건의 단계와 단어 목록 관리 (입출력 없음) | 서버 담당 |
 | `messages.md` | **메시지 약속** (형식을 바꿀 때 먼저 공유) | 서버 담당 |
-| `static/demo.html` | 임시 시연 페이지 (프론트 초안이 오면 교체) | 서버 담당 |
+| `static/index.html` | 시연 화면 (`/ui`). 고객 화면과 직원 화면 | 서버 담당 |
+| `static/demo.html` | 서버 시험용 예전 페이지 (`/`) | 서버 담당 |
 | `handlers.py` | 인식 연결 (좌표 변환 → `predict_ensemble`, 후보 다시 고르기), 실시간 자르기, LLM `summarize` 연결. 카드는 아직 없음 | 연결 담당 |
 | `cards/cards.json`, `cards/images/` | 카드 32장과 그림 (검사: `src/tools/check_cards.py`) | 카드 담당 |
 | `demo_data.py` + `assets/demo_customer.json` | 카드에 붙일 시연용 가상 정보 (카드 끝자리, 받는 분, 받을 돈) | 리나 |
@@ -139,5 +141,3 @@ python -m pytest tests/test_session.py tests/test_handlers.py tests/test_stream_
 - 실제 웹캠 좌표로 끝까지 시험 (GUI 완성 후)
 - 실제 웹캠에서 실시간 자르기 시험 (GUI 완성 후, 기준값은 segment.py의 DEFAULTS가 임시값)
 - 수어로도 답하는 카드(S1-5, S3-3)에 `"sign": true` 넣기 (카드 담당과 함께)
-- 로그 `logs/server_{날짜}.jsonl`
-- 상담 여러 건 동시 진행 (지금은 시연용 한 건)
