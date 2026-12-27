@@ -690,6 +690,8 @@
   .choice--primary { background: var(--accent); border-color: transparent; color: var(--on-accent); }
   .choice--primary:hover { background: var(--accent); filter: brightness(1.12); }
   .my-cards { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 8px 32px; font-size: 22px; font-weight: 500; }
+  .my-cards .is-picked { font-weight: 800; color: var(--text); }   /* 고객이 고른 통장 */
+  .my-cards .is-dim { color: var(--text-sub); opacity: .55; }       /* 고르지 않은 통장 */
   .btn-play {
     height: 52px;
     padding: 0 22px;
@@ -941,6 +943,35 @@
   .guide:not(.guide--dense) .id-pic svg{width:108px;height:108px}
   .guide:not(.guide--dense) .id-top{gap:36px}
   .guide:not(.guide--dense) .guide-main{gap:32px}
+}
+/* 고객·직원 패널 머리줄 높이 맞춤: 위 여백과 머리줄 높이를 고객 쪽과 같게. 직원 패널은 넓은 화면에서 확대(zoom)되므로 그만큼 나눔 */
+:root{--head-top:36px}
+@media (max-height:820px){:root{--head-top:26px}}
+.panel--staff{--zf:1;padding-top:calc(var(--head-top) / var(--zf))!important}
+.panel--staff>.panel-head{min-height:calc(48px / var(--zf))}
+@media (min-width:1500px){.panel--staff{--zf:1.06}}
+@media (min-width:1700px){.panel--staff{--zf:1.12}}
+/* 계좌번호·금액 입력(S3-5c)·이체 정보 확인(S3-6): 아래가 비어 있으니 그림·제목·수어 버튼 사이를 띄움 */
+.guide.guide--dense:not(.guide--tight):not(:has(.card-tiles)) .id-top{gap:32px}
+.guide.guide--dense:not(.guide--tight):not(:has(.card-tiles)) .guide-main{gap:28px}
+@media (max-height:820px){
+  .guide.guide--dense:not(.guide--tight):not(:has(.card-tiles)) .id-top{gap:24px}
+  .guide.guide--dense:not(.guide--tight):not(:has(.card-tiles)) .guide-main{gap:20px}
+}
+/* 적금 고르기(S5-3)·받을 돈 보기(S5-5): 그림·제목·수어 버튼·뜻 보기·금액 칸·버튼 사이를 띄움 */
+.guide.guide--dense:has(.card-tiles) .id-top{gap:36px}
+.guide.guide--dense:has(.card-tiles) .guide-main{gap:30px}
+.guide.guide--tight .id-top{gap:28px}
+.guide.guide--tight .guide-main{gap:24px}
+.guide.guide--tight .entry{gap:22px}
+@media (max-height:820px){
+  .guide.guide--dense:has(.card-tiles) .id-top{gap:30px}
+  .guide.guide--dense:has(.card-tiles) .guide-main{gap:26px}
+  .guide.guide--tight .id-top{gap:22px}
+  .guide.guide--tight .guide-main{gap:20px}
+  .guide.guide--tight .entry{gap:18px}
+  .guide.guide--tight .id-pic{width:92px!important;height:92px!important}
+  .guide.guide--tight .id-pic svg{width:68px!important;height:68px!important}
 }
 </style>
 </head>
@@ -1599,14 +1630,14 @@ SCENARIOS.S3 = (() => {
     { id: 'club', name: '모임 통장',   last: '5678', type: '일반' },
   ];
   const banks = [
-    { id: 'gana', name: '가나은행' }, { id: 'dara', name: '다라은행' },
-    { id: 'maba', name: '마바은행' }, { id: 'saa',  name: '사아은행' },
+    { id: 'gana', name: '서영은행' }, { id: 'dara', name: '소연은행' },
+    { id: 'maba', name: '리나은행' }, { id: 'saa',  name: '혜원은행' },
   ];
-  const receiver = '김하늘';   // 받는 분 이름: 계좌번호를 넣으면 은행 시스템이 조회해서 채워 줌 (임시 값)
+  const receiver = '알로스';   // 받는 분 이름: 계좌번호를 넣으면 은행 시스템이 조회해서 채워 줌 (임시 값)
   const accountsBox = () => `
     <section class="box">
       <h2 class="box-title">고객 통장  (본인 확인 후 표시)</h2>
-      <p class="my-cards">${accounts.map(a => `<span>${esc(a.name)} ··${esc(a.last)} · ${esc(a.type)}</span>`).join('')}</p>
+      <p class="my-cards">${accounts.map(a => `<span${state.account ? (a.id === state.account ? ' class="is-picked"' : ' class="is-dim"') : ''}>${esc(a.name)} ··${esc(a.last)} · ${esc(a.type)}</span>`).join('')}</p>
     </section>`;
   const app = {
     signs: ['휴대폰', '보여주다'],
@@ -1631,7 +1662,7 @@ SCENARIOS.S3 = (() => {
     idNext: 'S3-5',             // 본인 확인 뒤 직원이 보낼 카드
     endScreen: 'S3-7',          // 마무리 화면
     cardReady: {
-      'S3-한도': () => !!(state.account && state.amount),
+      'S3-한도': () => !!(state.account && state.amount) && afterInput() === 'S3-한도',   // 한도제한계좌 + 창구 한도 초과일 때만 누를 수 있음 (일반 통장은 바로 이체 정보 확인)
       'S3-6':    () => !!(state.account && state.bank && state.accNo && state.amount),
       'S3-7':    () => state.confirmed && !!(state.account && state.bank && state.accNo && state.amount),
     },
@@ -3185,6 +3216,7 @@ function render() {
   timers.forEach(clearTimeout);
   timers = [];
   const s = SCREENS[state.screen];
+  const staffScroll = $staff.querySelector('.staff-body')?.scrollTop ?? 0;   // 직원 화면을 다시 그려도 보던 스크롤 위치는 그대로 (새 상담 01에서만 맨 위로)
   if (s.popup) {   // 팝업: 원래 화면을 그대로 두고 그 위에 시트를 얹음
     const base = SCREENS[state.base];
     $customer.innerHTML = base.customer() + `<div class="scrim" data-close></div>` +
@@ -3194,6 +3226,8 @@ function render() {
     $customer.innerHTML = s.customer();
     $staff.innerHTML = s.staff();
   }
+  const staffBody = $staff.querySelector('.staff-body');
+  if (staffBody && state.screen !== '01') staffBody.scrollTop = staffScroll;
   s.mount?.();
   mountSignVideos();   // 수어 영상 칸 재생
   camSync();   // 서버 모드: 이 화면에서 웹캠을 켤지 끌지
