@@ -973,6 +973,11 @@
   .guide.guide--tight .id-pic{width:92px!important;height:92px!important}
   .guide.guide--tight .id-pic svg{width:68px!important;height:68px!important}
 }
+/* 파란 버튼 hover: filter(brightness) 대신 같은 밝기의 색을 바로 칠함.
+   서버 연결 중에는 웹캠 영상과 MediaPipe(WebGL)가 GPU로 그려지는데, 이때 버튼에 filter가 걸리면 일부 PC에서 버튼이 흰색으로 그려짐 */
+:root{--accent-hover:#0B66CB}
+.btn-primary:hover,.choice--primary:hover,.menu-btn.menu-btn--primary:hover{filter:none!important;background:var(--accent-hover)!important}
+.btn-primary:disabled:hover,.menu-btn.menu-btn--primary:disabled:hover{background:var(--accent)!important}
 </style>
 </head>
 <body>
