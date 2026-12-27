@@ -1030,7 +1030,9 @@ function go(screen) {
   if (screen === '02') state.unsureSent = [];   // 새로 말하기 시작 → 지난번 '(애매)' 표시 지움
   // [다 맞아요 (보내기)]: 후보를 안 고른 애매한 단어는 1등 후보로 정해서 보냄 (서버에 word_pick → LLM도 그 단어로 문장을 지음)
   // 직원 화면 '인식 단어'에는 "잃어버리다(애매)"처럼 표시
-  if (screen === '05' && state.screen === '04') {
+  // 단어 메뉴(A1)가 열린 채로 눌러도 04에서 누른 것과 같게 처리 (A1은 04 화면 위에 메뉴만 연 상태)
+  const fromReview = state.screen === '04' || state.screen === 'A1';
+  if (screen === '05' && fromReview) {
     state.unsureSent = [];
     captured.forEach((w, i) => {
       if (!isUnsure(i)) return;
@@ -1057,7 +1059,7 @@ function go(screen) {
     screen = applyDoneResult(mockDoneResult());    // 가짜 신호 모드: 서버 답을 흉내 냄
   }
   // [다 맞아요 (보내기)] / [다시 보내기]: 서버가 문장을 정리하고 sent를 보내 줌
-  if (screen === '05' && (state.screen === '04' || state.screen === 'B3')) sendToServer({ type: 'send' });
+  if (screen === '05' && (fromReview || state.screen === 'B3')) sendToServer({ type: 'send' });
   // 팝업은 원래 화면 위에 뜨므로, 처음 열 때 어떤 화면 위인지 기억(닫으면 거기로 돌아감)
   if (SCREENS[screen].popup && !SCREENS[state.screen].popup) state.base = SCREENS[screen].base || state.screen;
   state.screen = screen;
