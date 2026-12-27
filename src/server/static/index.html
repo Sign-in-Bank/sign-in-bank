@@ -973,11 +973,9 @@
   .guide.guide--tight .id-pic{width:92px!important;height:92px!important}
   .guide.guide--tight .id-pic svg{width:68px!important;height:68px!important}
 }
-/* 파란 버튼 hover: filter(brightness) 대신 같은 밝기의 색을 바로 칠함.
-   서버 연결 중에는 웹캠 영상과 MediaPipe(WebGL)가 GPU로 그려지는데, 이때 버튼에 filter가 걸리면 일부 PC에서 버튼이 흰색으로 그려짐 */
-:root{--accent-hover:#0B66CB}
-.btn-primary:hover,.choice--primary:hover,.menu-btn.menu-btn--primary:hover{filter:none!important;background:var(--accent-hover)!important}
-.btn-primary:disabled:hover,.menu-btn.menu-btn--primary:disabled:hover{background:var(--accent)!important}
+/* 고객 화면의 파란 버튼: 마우스를 올리거나 눌러도 모양이 바뀌지 않게 (밝아지기·작아지기 효과 없앰). 직원 화면은 그대로.
+   서버 연결 중(웹캠·MediaPipe가 GPU로 그려질 때) 밝아지는 효과(filter) 때문에 일부 PC에서 버튼이 흰색으로 보였음 */
+.panel--customer :is(.btn-primary,.choice--primary,.menu-btn.menu-btn--primary):is(:hover,:active){filter:none!important;background:var(--accent)!important;transform:none!important}
 </style>
 </head>
 <body>
@@ -2680,6 +2678,9 @@ function mountSignVideos() {
 function resetServer() {
   if (!LIVE) { console.info('[서버로] POST /reset'); return; }
   server.summary = null; server.card = null; server.lastAnswer = null;
+  // 웹소켓으로도 보냄: 앞에 보낸 메시지(card_answer, stream_end 등)를 서버가 다 처리한 뒤 차례대로 지우므로,
+  // 처음으로 돌아가는 사이 늦게 인식된 단어까지 남지 않음. 아래 POST /reset은 연결이 끊겼을 때를 위한 예비
+  sendToServer({ type: 'reset' });
   const base = httpBase();
   setTimeout(() => fetch(`${base}/reset${roomQ()}`, { method: 'POST', mode: 'no-cors' })
     .catch(err => console.warn('[서버] 처음으로 되돌리지 못함', err)), 300);

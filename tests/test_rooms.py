@@ -194,3 +194,26 @@ def test_reset_while_making_sentence_drops_the_late_result(monkeypatch):
     asyncio.run(A.handle(room, "customer", {"type": "send"}))
     state = room.session.snapshot()
     assert state["state"] == "WAITING" and state["words"] == [] and state["camera"] == "on"
+
+
+def test_reset_over_websocket_runs_after_earlier_messages(client):
+    """웹소켓 reset은 앞에 보낸 메시지를 다 처리한 뒤 지운다 → 늦게 들어온 단어도 남지 않음"""
+    with client.websocket_connect(f"/ws/customer?room={ROOM_A}") as ws:
+        ws.receive_json()
+        ws.send_json(WORD)
+        ws.send_json({"type": "reset"})
+        while True:
+            m = ws.receive_json()
+            if m["type"] == "state" and m["words"] == [] and m["state"] == "WAITING":
+                break
+    assert words(A.rooms[ROOM_A].session.snapshot()) == []
+    assert A.rooms[ROOM_A].session.camera_mode() == "on"
+
+
+def test_staff_can_reset_over_websocket(client):
+    """직원 [상담 끝내기]도 같은 방을 처음으로"""
+    A.get_room(ROOM_A).session.add_word({"status": "confirmed", "word": "카드", "candidates": []})
+    with client.websocket_connect(f"/ws/staff?room={ROOM_A}") as st:
+        st.receive_json(); st.receive_json()
+        st.send_json({"type": "reset"})
+        assert words(until(st, "state")) == []
