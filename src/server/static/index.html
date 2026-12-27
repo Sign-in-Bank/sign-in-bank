@@ -399,6 +399,14 @@
   }
   .sheet-title { font-size: clamp(26px, 2.4vw, 34px); font-weight: 800; letter-spacing: -0.03em; line-height: 1.25; }
   .sheet .btn-primary { margin-top: 4px; }
+  /* 상담방 거절(busy·bad_room) 안내: 고객·직원 화면 전체를 덮음 */
+  .room-notice { position: fixed; inset: 0; z-index: 100; background: var(--scrim); display: grid; place-items: center; padding: 24px; }
+  .room-notice-card {
+    width: min(560px, 100%); padding: 36px 36px 32px; border-radius: 28px;
+    background: var(--surface); box-shadow: var(--shadow);
+    display: flex; flex-direction: column; gap: 24px; text-align: center;
+  }
+  .room-notice-card .btn-primary { flex: none; height: 72px; }
   /* 수어 영상 자리(A2·A3 공통): 어두운 플레이어 모양, 16:9. 실제 영상은 이 칸 안에 들어감 */
   .ref-video, .cand-video {
     aspect-ratio: 16 / 9;          /* 영상 비율. 바꾸려면 이 한 줄만 */
@@ -1098,6 +1106,8 @@ function staffHead(status) {
    - groups: 응답 카드 묶음 [{ title, cards }] (기본: 공통 카드)
    - recommend: 지금 추천하는 카드 id / footer: 맨 아래 고정 버튼 */
 function staffPanel({ status, said, waiting = false, rows = null, groups = null, recommend = null, sent = [], extra = '', footer = '' }) {
+  // 맨 아래 [수어 상담사 연결]은 늘 있음 (고객이 오기 전 시작 화면 01, 고객이 연결 확인 중인 B5만 빼고)
+  if (!footer && !['01', 'B5'].includes(state.screen)) footer = STAFF_CONNECT;
   // 상담사 연결은 카드가 아니라 맨 아래 [수어 상담사 연결] 버튼. 추천이면 그 버튼에 표시 (서버 분류가 옛 카드 id '공통-2'를 보내도 같음)
   if (recommend === 'connect' || recommend === '공통-2') { footer = footer.replace('btn-staff"', 'btn-staff btn-staff--recommend"').replace('>수어 상담사 연결<', '>수어 상담사 연결 · 추천<'); recommend = null; }
   const lines = rows ?? [['고객이 말한 내용', said, false, waiting]];
@@ -1204,7 +1214,7 @@ function resetConsult() {
 /* 08·09 직원 화면에서 보이는 "고객 카드" 박스 */
 const myCardsBox = () => `
   <section class="box">
-    <h2 class="box-title">고객 카드 · 본인 확인 뒤 자동으로 떠요</h2>
+    <h2 class="box-title">고객 카드  (본인 확인 후 표시)</h2>
     <p class="my-cards">${scn().myCards.map(c => `<span>${esc(c.name)} ··${esc(c.last)}</span>`).join('')}</p>
   </section>`;
 const cardGroups = () => [
@@ -1413,6 +1423,8 @@ SCENARIOS.S1 = (() => {
     cardReady: {
       'S1-4': () => state.cardPicked,   // 고객이 카드를 골라야 보낼 수 있음
       'S1-5': () => state.stopYes,      // 고객이 정지를 요청해야 보낼 수 있음
+      'S1-6': () => state.sentCards.includes('S1-5'),   // 새 카드 질문을 보낸 뒤에만 (재발급 안내·마무리 인사)
+      'S1-7': () => state.sentCards.includes('S1-5'),
     },
     rules: {
       '07':  { 'S1-3': '08' },
@@ -1485,7 +1497,7 @@ SCENARIOS.S1 = (() => {
                <button class="choice" data-go="11" data-new-card="no">${esc(newCard.no)}</button>
              </div>`,
         status: '고객 답 기다림', summary: { withChoice: true, stopped: true, todo: newCard.todo },
-        recommend: 'S1-5', sent: ['공통-1', 'S1-3', 'S1-4'],
+        sent: ['공통-1', 'S1-3', 'S1-4', 'S1-5'],
       },
       // 마무리: [처음으로 돌아가기] [수어 상담사 연결]. 고객이 누르지 않고 떠나면 직원이 [상담 끝내기]로 시작 화면에 돌려놓음
       '11': {
@@ -1538,7 +1550,7 @@ SCENARIOS.S3 = (() => {
   const receiver = '김하늘';   // 받는 분 이름: 계좌번호를 넣으면 은행 시스템이 조회해서 채워 줌 (임시 값)
   const accountsBox = () => `
     <section class="box">
-      <h2 class="box-title">고객 통장 · 본인 확인 뒤 자동으로 떠요</h2>
+      <h2 class="box-title">고객 통장  (본인 확인 후 표시)</h2>
       <p class="my-cards">${accounts.map(a => `<span>${esc(a.name)} ··${esc(a.last)} · ${esc(a.type)}</span>`).join('')}</p>
     </section>`;
   const app = {
@@ -1570,6 +1582,7 @@ SCENARIOS.S3 = (() => {
     },
     cardTargets: { 'S3-2': 'S3-2', 'S3-3': 'S3-3', 'S3-5': 'S3-5', 'S3-한도': 'S3-한도', 'S3-6': 'S3-6', 'S3-7': 'S3-7' },
     idSent: ['S3-2', 'S3-3', '공통-1'],
+    idSummary: { withChoice: true, todo: '신분증 확인 · 이체 정보 입력' },   // 07 직원 화면: 앞의 답이 사라지지 않게
     rules: {
       '06':    { 'S3-2': 'S3-2' },
       'S3-2':  { 'S3-3': 'S3-3', '공통-1': '07' },   // 한도 문제가 아니면 직원이 바로 신분증을 요청
@@ -1584,14 +1597,13 @@ SCENARIOS.S3 = (() => {
     choiceText: () => {
       const parts = [];
       if (state.payNow) parts.push('용건: 지금 보낼래요');
-      if (state.hereAnswer) parts.push(`고객 답: ${yes}`);
-      if (state.hereNo) parts.push('고객 답: 아니오 (오늘 여기서 안 보냄)');
+      if (state.hereAnswer) parts.push('오늘 여기서 보내기: 예');
+      if (state.hereNo) parts.push('오늘 여기서 보내기: 아니오');
       const acc = accounts.find(c => c.id === state.account);
       if (acc) parts.push(`보낼 통장: ${acc.name} (끝자리 ${acc.last})`);
       if (state.bank) parts.push(`받는 은행: ${bankName()}`);
-      if (state.accNo) parts.push(`계좌번호: ${fmtAcc(state.accNo)}`);
+      if (state.accNo) parts.push('계좌번호: 입력 완료');   // 번호는 고객 브라우저에만 둠: 직원 화면에는 입력 여부만
       if (state.amount) parts.push(`금액: ${fmtMoney(state.amount)}원`);
-      if (state.bank && state.accNo && state.amount) parts.push(`받는 분: ${receiver} (은행 조회)`);
       if (state.confirmed) parts.push('이체 정보 확인: 네, 맞아요');
       return parts.join('\n') || '없음';
     },
@@ -1764,7 +1776,7 @@ SCENARIOS.S5 = (() => {
   const picked = () => savings.find(c => c.id === state.savings);
   const savingsBox = () => `
     <section class="box">
-      <h2 class="box-title">고객 적금 · 본인 확인 뒤 자동으로 떠요</h2>
+      <h2 class="box-title">고객 적금  (본인 확인 후 표시)</h2>
       <p class="my-cards">${savings.map(a => `<span>${esc(a.name)} ··${esc(a.last)} · 만기 ${esc(a.maturity)}</span>`).join('')}</p>
     </section>`;
 
@@ -2131,7 +2143,7 @@ const SCREENS = {
     sheet: () => `
       <div class="sheet-text">
         <h2 class="sheet-title">동작을 인식하지 못했어요</h2>
-        <p class="sheet-sub">그대로 보내면 직원은 “더 말한 단어가 있다”는 것만 알아요.</p>
+        <p class="sheet-sub">그대로 보내면 이 칸은 '알 수 없는 단어'로 직원에게 가요.</p>
       </div>
       <div class="sheet-btns sheet-btns--3">
         <button class="menu-btn" data-go="04" data-delete-word>
@@ -2235,7 +2247,7 @@ const SCREENS = {
     `,
     staff: () => staffPanel({
       status: state.idChecked ? '본인 확인 완료' : '상담 중',
-      rows: summaryRows(),
+      rows: summaryRows(scn()?.idSummary ?? {}),
       groups: cardGroups(),
       recommend: state.idChecked ? scn()?.idNext ?? scn()?.cards[0].id : undefined,   // 본인 확인 뒤에 추천할 카드
       sent: scn()?.idSent ?? ['공통-1'],
@@ -2414,6 +2426,22 @@ const SERVER = (() => {
   return location.protocol.startsWith('http') && ['/ui', '/index.html'].includes(location.pathname) ? location.host : null;
 })();
 const LIVE = !!SERVER;
+/* 상담방 (messages.md v0.14): 탭마다 방 번호 하나. 새로고침해도 같은 번호(sessionStorage) → 단어 목록이 남음.
+   고객·직원 웹소켓과 /reset에 똑같이 붙임. 번호가 같은 화면끼리만 상담 하나를 함께 씀 */
+const ROOM = (() => {
+  if (!LIVE) return null;
+  let room = null;
+  try { room = sessionStorage.getItem('sib_room'); } catch {}
+  if (!room) {
+    room = crypto.randomUUID ? crypto.randomUUID() : Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
+    try { sessionStorage.setItem('sib_room', room); } catch {}
+  }
+  return room;
+})();
+const roomQ = () => (ROOM ? `?room=${encodeURIComponent(ROOM)}` : '');
+/* https로 연 화면(배포)은 wss·https로 붙어야 브라우저가 막지 않음. 주소에 ws://·wss://·http(s)://를 적었으면 그대로 */
+const SECURE = location.protocol === 'https:';
+let roomBlocked = null;   // 서버가 busy·bad_room으로 연결을 거절함 → 다시 연결하지 않음
 const sockets = { customer: null, staff: null };
 const outbox = { customer: [], staff: [] };   // 연결되기 전에 보낸 메시지는 모아 뒀다가 연결되면 보냄
 const server = { state: null, staffState: null, summary: null, cards: [], card: null };   // 서버가 마지막으로 보낸 값
@@ -2499,7 +2527,8 @@ function sendCardAnswer(btn) {
 }
 
 /* 서버 http 주소 (웹소켓 주소와 같은 곳) */
-const httpBase = () => (SERVER.startsWith('ws') ? SERVER.replace(/^ws/, 'http') : `http://${SERVER}`).replace(/\/$/, '');
+const httpBase = () => (/^https?:\/\//.test(SERVER) ? SERVER : SERVER.startsWith('ws') ? SERVER.replace(/^ws/, 'http') : `${SECURE ? 'https' : 'http'}://${SERVER}`).replace(/\/$/, '');
+const wsBase = () => (/^wss?:\/\//.test(SERVER) ? SERVER : /^https?:\/\//.test(SERVER) ? SERVER.replace(/^http/, 'ws') : `${SECURE ? 'wss' : 'ws'}://${SERVER}`).replace(/\/$/, '');
 
 /* 수어 영상: GET /card-resources 의 videos[id][수어 단어] = { url, local, source, page, license } (messages.md v0.11 "수어 영상")
    - 서버 주소(/ui)로 열었을 때만 받음 (파일로 연 화면은 서버에 CORS가 없어 못 받음 → 지금처럼 자리 표시)
@@ -2558,7 +2587,7 @@ function resetServer() {
   if (!LIVE) { console.info('[서버로] POST /reset'); return; }
   server.summary = null; server.card = null; server.lastAnswer = null;
   const base = httpBase();
-  setTimeout(() => fetch(`${base}/reset`, { method: 'POST', mode: 'no-cors' })
+  setTimeout(() => fetch(`${base}/reset${roomQ()}`, { method: 'POST', mode: 'no-cors' })
     .catch(err => console.warn('[서버] 처음으로 되돌리지 못함', err)), 300);
 }
 
@@ -2602,9 +2631,45 @@ function onServerMessage(panel, msg) {
   else console.info('[서버에서]', panel, msg.type, msg);
 }
 
+/* 서버가 상담방 연결을 거절함 (busy: 사람이 많음·탭이 너무 많음 / bad_room: 방 번호가 없거나 틀림). 서버가 곧 연결을 닫음 */
+const ROOM_ERRORS = ['busy', 'bad_room'];
+function onRoomBlocked(code) {
+  if (roomBlocked) return;
+  roomBlocked = code;
+  console.warn('[상담방] 서버가 연결을 거절함:', code);
+  showRoomNotice(code);
+}
+const ROOM_NOTICE = {
+  busy:     { title: '지금 체험하는 분이 많아요', sub: '잠시 뒤에 다시 접속해 주세요.' },
+  bad_room: { title: '상담방에 들어가지 못했어요', sub: '다시 접속하면 새 상담방이 만들어져요.' },
+};
+/* 화면 전체를 덮는 안내. [다시 접속하기]는 새로고침. bad_room이면 방 번호를 지워서 새 번호로 들어감 */
+function showRoomNotice(code) {
+  const n = ROOM_NOTICE[code];
+  if (!n || document.querySelector('.room-notice')) return;
+  const box = document.createElement('div');
+  box.className = 'room-notice';
+  box.setAttribute('role', 'alertdialog');
+  box.setAttribute('aria-labelledby', 'room-notice-title');
+  box.innerHTML = `
+    <div class="room-notice-card">
+      <div class="sheet-text">
+        <h2 class="sheet-title" id="room-notice-title">${esc(n.title)}</h2>
+        <p class="sheet-sub">${esc(n.sub)}</p>
+      </div>
+      <button class="btn-primary" type="button">다시 접속하기</button>
+    </div>`;
+  box.querySelector('button').addEventListener('click', () => {
+    if (code === 'bad_room') { try { sessionStorage.removeItem('sib_room'); } catch {} }
+    location.reload();
+  });
+  document.body.appendChild(box);
+  box.querySelector('button').focus();
+}
+
 function connect(panel) {
-  const base = SERVER.startsWith('ws') ? SERVER : `ws://${SERVER}`;
-  const ws = new WebSocket(`${base}/ws/${panel}`);
+  if (roomBlocked) return;
+  const ws = new WebSocket(`${wsBase()}/ws/${panel}${roomQ()}`);
   sockets[panel] = ws;
   ws.onopen = () => {
     console.info('[연결됨]', panel);
@@ -2614,9 +2679,11 @@ function connect(panel) {
   ws.onmessage = ev => {
     let msg;
     try { msg = JSON.parse(ev.data); } catch { console.warn('[서버에서] JSON이 아님', ev.data); return; }
+    if (msg.type === 'error' && ROOM_ERRORS.includes(msg.code)) { onRoomBlocked(msg.code); return; }
     onServerMessage(panel, msg);
   };
   ws.onclose = () => {
+    if (roomBlocked) { console.warn('[연결 끊김]', panel, '상담방 거절이라 다시 연결하지 않음'); return; }
     console.warn('[연결 끊김]', panel, '2초 뒤 다시 연결');
     if (panel === 'customer' && state.screen === '05') serverGo('B3');   // 보내는 중에 끊기면 연결 끊김 화면
     if (panel === 'customer') { cam.streaming = cam.pending = false; cam.stopped = false; camClearHints(); camSync(); }   // 다시 연결되면 stream_start부터
