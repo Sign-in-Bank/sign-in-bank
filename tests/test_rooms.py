@@ -146,3 +146,24 @@ def test_room_count_hides_contents(client):
     A.get_room(ROOM_A)
     got = client.get("/rooms").json()
     assert got["rooms"] == 1 and set(got) == {"rooms", "active", "max"}
+
+
+def test_full_server_drops_empty_room_first(client, monkeypatch):
+    """빈 방이 10분을 다 기다리지 않았어도, 자리가 꽉 차면 지우고 새 사람을 들인다"""
+    monkeypatch.setattr(A, "MAX_ROOMS", 1)
+    with client.websocket_connect(f"/ws/customer?room={ROOM_A}") as a:
+        a.receive_json()
+    assert ROOM_A in A.rooms  # 새로고침을 기다리며 남아 있음
+    with client.websocket_connect(f"/ws/customer?room={ROOM_B}") as b:
+        assert b.receive_json()["type"] == "state"
+    assert ROOM_A not in A.rooms
+
+
+def test_full_server_keeps_active_rooms(client, monkeypatch):
+    """쓰고 있는 방은 닫지 않는다 → 새 사람은 busy"""
+    monkeypatch.setattr(A, "MAX_ROOMS", 1)
+    with client.websocket_connect(f"/ws/customer?room={ROOM_A}") as a:
+        a.receive_json()
+        with client.websocket_connect(f"/ws/customer?room={ROOM_B}") as b:
+            assert b.receive_json()["code"] == "busy"
+    assert ROOM_A in A.rooms
