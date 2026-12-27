@@ -167,3 +167,30 @@ def test_full_server_keeps_active_rooms(client, monkeypatch):
         with client.websocket_connect(f"/ws/customer?room={ROOM_B}") as b:
             assert b.receive_json()["code"] == "busy"
     assert ROOM_A in A.rooms
+
+
+def test_reset_while_making_sentence_drops_the_late_result(monkeypatch):
+    """문장을 만드는 동안 [처음으로](/reset)를 누르면, 늦게 온 결과가 새 상담에 들어가지 않는다"""
+    import asyncio
+    monkeypatch.setattr(A, "rooms", {})
+    monkeypatch.setattr(event_log, "ENABLED", False)
+    room = A.get_room(ROOM_A)
+    room.session.add_word({"status": "confirmed", "word": "카드", "candidates": []})
+    room.session.done()
+
+    async def sent_to(r, role, message):
+        pass
+
+    async def slow_summary(fn, *args, timeout):
+        room.reset()  # 만드는 도중에 처음으로
+        return {"guard": "pass", "sentence": "카드를 잃어버렸어요.", "source": "llm", "gen_ms": 1}
+
+    async def no_classify(words):
+        return None
+
+    monkeypatch.setattr(A, "send_to", sent_to)
+    monkeypatch.setattr(A, "run", slow_summary)
+    monkeypatch.setattr(A, "classify_safely", no_classify)
+    asyncio.run(A.handle(room, "customer", {"type": "send"}))
+    state = room.session.snapshot()
+    assert state["state"] == "WAITING" and state["words"] == [] and state["camera"] == "on"
