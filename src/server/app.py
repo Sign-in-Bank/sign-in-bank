@@ -60,8 +60,8 @@ NO_BODY_SEC = 2.0  # 두 어깨가 이만큼 계속 안 잡히면 no_body 알림
 ROLES = ("customer", "staff")
 ALLOWED = {
     "customer": {"word_segment", "word_pick", "word_edit", "done", "send", "card_answer", "handoff",
-                 "stream_start", "stream_frames", "stream_end", "intent"},
-    "staff": {"card", "handoff"},
+                 "stream_start", "stream_frames", "stream_end", "intent", "reset"},
+    "staff": {"card", "handoff", "reset"},
 }
 
 
@@ -389,14 +389,15 @@ async def handle(r, role, msg):
             if r.stopped:
                 return  # 서버가 이미 멈춤 (stream_stop을 보냈음)
             raise SessionError("bad_state", "진행 중인 실시간 자르기가 없어요")
-        done = r.stream["seg"].flush()
+        seg = r.stream["seg"]
+        done = seg.flush()
         await set_motion(r, False)
         await set_lost(r, False)
         try:
             await recognize_segments(r, done)
         finally:
-            log_event("stream_end", frames=r.stream["seg"].n)
-            r.stream = None
+            log_event("stream_end", frames=seg.n)
+            r.stream = None  # 인식하는 동안 처음으로 돌아가 이미 None이어도 괜찮음
 
     elif kind == "word_pick":
         r.session.pick(msg.get("index"), msg.get("word"))
@@ -463,6 +464,11 @@ async def handle(r, role, msg):
         answered = r.session.answer_card(msg.get("card_id"), msg.get("answer"))
         await stop_stream(r, "card_answer")
         await send_to(r, "staff", answered)
+
+    elif kind == "reset":
+        # 처음으로: POST /reset과 같음. 웹소켓으로 오면 앞에 보낸 메시지(카드 답, stream_end 등)를 다 처리한 뒤에
+        # 차례대로 지우므로, 그 사이 늦게 들어온 단어까지 확실히 지워진다
+        r.reset()  # 새 state(WAITING)는 아래에서 두 패널에 보냄
 
     elif kind == "handoff":
         result = r.session.handoff(role)
